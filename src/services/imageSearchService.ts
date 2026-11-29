@@ -169,7 +169,7 @@ export function buildDynamicArchivalPlateSvg(
   <text x="96" y="152" font-family="JetBrains Mono, monospace" font-size="14" fill="${pal.muted}" letter-spacing="2.5">${sectionLabel}</text>
   <text x="96" y="340" font-family="Inter, system-ui, sans-serif" font-size="54" font-weight="800" fill="${pal.ink}" letter-spacing="-1">${line1}</text>
   ${line2 ? `<text x="96" y="408" font-family="Inter, system-ui, sans-serif" font-size="44" font-weight="700" fill="${pal.muted}" letter-spacing="-0.5">${line2}</text>` : ''}
-  <text x="96" y="606" font-family="JetBrains Mono, monospace" font-size="15" fill="${pal.ink}" opacity="0.85" letter-spacing="1.5">DOCUMENTED HISTORICAL RECORD · VERIFIED ORAL &amp; VISUAL DISPATCH</text>
+  <text x="96" y="606" font-family="JetBrains Mono, monospace" font-size="15" fill="${pal.ink}" opacity="0.85" letter-spacing="1.5">NO PHOTO FOUND FOR THIS PART OF THE STORY</text>
 </svg>`;
 
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { apiRequest } from '../lib/api';
+import { apiRequest, userMessage } from '../lib/api';
 import { Navigate, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { motion } from 'framer-motion';
@@ -932,7 +932,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
   // Admin management handlers
   const handleAddAdmin = async () => {
     if (!newAdminEmail.trim()) {
-      setAdminFeedback({ type: 'error', msg: 'Email is required.' });
+      setAdminFeedback({ type: 'error', msg: 'Please enter an email address.' });
       return;
     }
     setAdminActionLoading(true);
@@ -949,12 +949,12 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
         setNewAdminName('');
         setNewAdminRole('admin');
         setShowAddAdmin(false);
-        setAdminFeedback({ type: 'success', msg: `Admin ${res.admin.email} (${res.admin.role === 'super_admin' ? 'Super Admin' : 'Admin'}) added successfully.` });
+        setAdminFeedback({ type: 'success', msg: `${res.admin.email} added as ${res.admin.role === 'super_admin' ? 'a super admin' : 'an admin'}.` });
       } else {
-        setAdminFeedback({ type: 'error', msg: res.error || 'Failed to add admin.' });
+        setAdminFeedback({ type: 'error', msg: res.error || "We couldn't add that admin. Please try again." });
       }
     } catch (e: any) {
-      setAdminFeedback({ type: 'error', msg: e?.message || 'Error adding admin.' });
+      setAdminFeedback({ type: 'error', msg: userMessage(e, "We couldn't add that admin. Please try again.") });
     } finally {
       setAdminActionLoading(false);
     }
@@ -962,7 +962,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
 
   const handleToggleAdminRole = async (admin: AdminUser) => {
     if (admin.email.toLowerCase() === adminEmail.toLowerCase() && admin.role === 'super_admin') {
-      setAdminFeedback({ type: 'error', msg: 'You cannot demote your own Super Admin account.' });
+      setAdminFeedback({ type: 'error', msg: "You can't remove super admin access from your own account." });
       return;
     }
     const nextRole: AdminRole = admin.role === 'super_admin' ? 'admin' : 'super_admin';
@@ -974,13 +974,13 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
         setAdmins((prev) => prev.map((a) => (a.id === admin.id ? { ...a, role: nextRole } : a)));
         setAdminFeedback({
           type: 'success',
-          msg: `Changed ${admin.email} role to ${nextRole === 'super_admin' ? 'Super Admin' : 'Administrator'}.`,
+          msg: `${admin.email} is now ${nextRole === 'super_admin' ? 'a super admin' : 'an admin'}.`,
         });
       } else {
-        setAdminFeedback({ type: 'error', msg: 'Failed to update admin role in database.' });
+        setAdminFeedback({ type: 'error', msg: "We couldn't change this admin's role. Please try again." });
       }
     } catch (e: any) {
-      setAdminFeedback({ type: 'error', msg: e?.message || 'Error updating role.' });
+      setAdminFeedback({ type: 'error', msg: userMessage(e, "We couldn't change this admin's role. Please try again.") });
     } finally {
       setAdminActionLoading(false);
     }
@@ -988,11 +988,11 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
 
   const handleRemoveAdmin = async (admin: AdminUser) => {
     if (admin.email.toLowerCase() === adminEmail.toLowerCase()) {
-      setAdminFeedback({ type: 'error', msg: 'Cannot delete your own active administrator account.' });
+      setAdminFeedback({ type: 'error', msg: "You can't remove your own admin account." });
       return;
     }
     if (admin.role === 'super_admin' && !isSuperAdmin) {
-      setAdminFeedback({ type: 'error', msg: 'Only a Super Admin can remove other Super Admin accounts.' });
+      setAdminFeedback({ type: 'error', msg: 'Only a super admin can remove another super admin.' });
       return;
     }
     setAdminActionLoading(true);
@@ -1003,10 +1003,10 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
         setAdmins((prev) => prev.filter((a) => a.id !== admin.id));
         setAdminFeedback({ type: 'success', msg: `Admin ${admin.email} removed.` });
       } else {
-        setAdminFeedback({ type: 'error', msg: res.error || 'Failed to remove admin.' });
+        setAdminFeedback({ type: 'error', msg: res.error || "We couldn't remove that admin. Please try again." });
       }
     } catch (e: any) {
-      setAdminFeedback({ type: 'error', msg: e?.message || 'Error removing admin.' });
+      setAdminFeedback({ type: 'error', msg: userMessage(e, "We couldn't remove that admin. Please try again.") });
     } finally {
       setAdminActionLoading(false);
     }
@@ -1014,8 +1014,8 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
 
   const handleLogout = () => {
     setConfirmDialog({
-      title: 'Confirm Logout',
-      description: 'Are you sure you want to log out of the Towncrier Admin Console? You will need to sign in again to return.',
+      title: 'Log out?',
+      description: "You'll need to sign in again to get back to the admin console.",
       confirmLabel: 'Log Out',
       confirmVariant: 'danger',
       onConfirm: async () => {
@@ -1134,15 +1134,15 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
       );
       setAdminFeedback({
         type: 'success',
-        msg: `Subscriber ${email} is now ${nextStatus.toUpperCase()}.${
+        msg: `${email} is now ${nextStatus}.${
           nextStatus === 'inactive'
-            ? ' They will not receive newsletters until reactivated.'
-            : ' They can now receive newsletter dispatches.'
+            ? " They won't get newsletters until you reactivate them."
+            : ' They will get newsletters again.'
         }`,
       });
       setTimeout(() => setAdminFeedback(null), 4000);
     } catch (e: any) {
-      setAdminFeedback({ type: 'error', msg: `Failed to update status for ${email}` });
+      setAdminFeedback({ type: 'error', msg: `We couldn't update ${email}. Please try again.` });
     }
   };
 
@@ -1226,7 +1226,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
             reason: billingReason.trim() || undefined,
           });
           if (emailRes.success) {
-            emailSentNotice = ` · Emailed receipt to ${adminBillingModal.email}`;
+            emailSentNotice = `. Receipt emailed to ${adminBillingModal.email}`;
             getOutboxEmails().then(setOutboxList).catch(() => {});
           }
         } catch {
@@ -1235,13 +1235,13 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
       }
 
       if (adminBillingModal.type === 'refund_request') {
-        setCopyFeedback(`Refunded Request (₦${Number(adminBillingModal.amount).toLocaleString()})${emailSentNotice}`);
+        setCopyFeedback(`Request refund of ₦${Number(adminBillingModal.amount).toLocaleString()} recorded${emailSentNotice}.`);
       } else if (adminBillingModal.type === 'refund_donation') {
-        setCopyFeedback(`Refunded Support Gift (₦${Number(adminBillingModal.amount).toLocaleString()})${emailSentNotice}`);
+        setCopyFeedback(`Gift refund of ₦${Number(adminBillingModal.amount).toLocaleString()} recorded${emailSentNotice}.`);
       } else if (adminBillingModal.type === 'cancel_subscription') {
-        setCopyFeedback(`Cancelled Monthly Sub for ${adminBillingModal.email}${emailSentNotice}`);
+        setCopyFeedback(`Monthly gift marked as cancelled for ${adminBillingModal.email}${emailSentNotice}.`);
       } else if (adminBillingModal.type === 'refund_tokens') {
-        setCopyFeedback(`Refunded ₦${Number(adminBillingModal.amount).toLocaleString()} (-${deduct} tokens)${emailSentNotice}`);
+        setCopyFeedback(`Refund of ₦${Number(adminBillingModal.amount).toLocaleString()} recorded and ${deduct} tokens removed${emailSentNotice}.`);
       }
 
       setTimeout(() => setCopyFeedback(null), 4000);
@@ -1250,7 +1250,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
       void gatewayNotice;
     } catch (err) {
       console.error('Billing action error:', err);
-      setCopyFeedback('Error processing billing action');
+      setCopyFeedback("We couldn't finish that billing change. Please try again.");
       setTimeout(() => setCopyFeedback(null), 3000);
     } finally {
       setIsProcessingBilling(false);
@@ -1337,8 +1337,8 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
 
       setPublishFeedbackMsg(
         broadcastNewsletterOnPublish && sentSubscribers > 0
-          ? `"${targetStory.title}" is published live! Newsletter dispatched to ${sentSubscribers} subscriber${sentSubscribers === 1 ? '' : 's'}.`
-          : `"${targetStory.title}" has been published live!`
+          ? `"${targetStory.title}" is published. Newsletter sent to ${sentSubscribers} subscriber${sentSubscribers === 1 ? '' : 's'}.`
+          : `"${targetStory.title}" is published.`
       );
       setPublishConfirmStory(null);
       setTimeout(() => setPublishFeedbackMsg(null), 6000);
@@ -1593,6 +1593,26 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
 
   return (
     <div className="min-h-screen w-full bg-ink text-canvas selection:bg-crier selection:text-white">
+      {/* copyFeedback also holds a bare email to flip "Copied!" labels; only sentences are toasts. The Admin tab shows adminFeedback inline. */}
+      {(() => {
+        const toast =
+          copyFeedback && copyFeedback.includes(' ')
+            ? { type: copyFeedback.startsWith("We couldn't") ? 'error' : 'success', msg: copyFeedback }
+            : adminFeedback && activeTab !== 'admin'
+            ? adminFeedback
+            : null;
+        return toast ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className={`fixed bottom-6 left-1/2 z-[9999] -translate-x-1/2 max-w-[90vw] rounded-full px-5 py-2.5 text-xs sm:text-sm font-medium shadow-2xl ${
+              toast.type === 'error' ? 'bg-rose-600 text-white' : 'bg-canvas text-ink'
+            }`}
+          >
+            {toast.msg}
+          </div>
+        ) : null;
+      })()}
       {/* Top Banner Navigation */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-ink/90 backdrop-blur-md px-3 py-2.5 sm:px-6 md:px-8">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 sm:gap-4">
@@ -1623,7 +1643,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
               className="flex items-center gap-2 rounded-full bg-white/10 hover:bg-white/15 px-2.5 sm:px-4 py-1.5 text-xs text-canvas/70 hover:text-canvas transition-all border border-white/5"
             >
               <SearchIcon className="h-3.5 w-3.5 text-canvas/40" />
-              <span className="hidden sm:inline">Search pages, stories...</span>
+              <span className="hidden sm:inline">Search pages, stories…</span>
               <kbd className="hidden sm:inline-flex items-center rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-mono text-canvas/50">
                 ⌘K
               </kbd>
@@ -1642,7 +1662,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
             <button
               type="button"
               onClick={loadData}
-              title="Refresh database"
+              title="Refresh data"
               className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full bg-white/10 text-canvas/80 hover:bg-white/20 hover:text-canvas transition-colors"
             >
               <RefreshCwIcon className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${isLoading ? 'animate-spin' : ''}`} />
@@ -1651,7 +1671,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
             <button
               type="button"
               onClick={handleLogout}
-              title="Sign out of console"
+              title="Log out"
               className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full bg-white/10 text-canvas/80 hover:bg-rose-500/20 hover:text-rose-400 transition-colors"
             >
               <LogOutIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -1682,7 +1702,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
             <p className="mt-2 sm:mt-3 font-tight text-xl sm:text-3xl font-bold tracking-tight text-canvas">
               {subscribers.length}
             </p>
-            <p className="mt-1 text-[10px] sm:text-xs text-canvas/50 truncate">Active email dispatches</p>
+            <p className="mt-1 text-[10px] sm:text-xs text-canvas/50 truncate">On the mailing list</p>
           </div>
 
           <div
@@ -1714,14 +1734,14 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
 
           <div className="min-w-[160px] sm:min-w-0 flex-1 shrink-0 col-span-2 sm:col-span-1 rounded-[18px] sm:rounded-[24px] bg-white/[0.04] border border-white/[0.08] p-3.5 sm:p-5">
             <div className="flex items-center justify-between text-canvas/60">
-              <span className="text-[10px] sm:text-xs font-mono uppercase tracking-wider">Backend</span>
+              <span className="text-[10px] sm:text-xs font-mono uppercase tracking-wider">Status</span>
               <ShieldCheckIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-emerald-400" />
             </div>
             <div className="mt-2 sm:mt-3 flex items-center gap-2">
               <span className="h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="font-tight text-base sm:text-xl font-bold text-canvas">Database Live</span>
+              <span className="font-tight text-base sm:text-xl font-bold text-canvas">Online</span>
             </div>
-            <p className="mt-1 text-[10px] sm:text-xs text-canvas/50 truncate">Resend & Inbound Ready</p>
+            <p className="mt-1 text-[10px] sm:text-xs text-canvas/50 truncate">Email sending and inbox on</p>
           </div>
         </section>
 
@@ -1933,7 +1953,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
               <div>
                 <h2 className="font-tight text-2xl font-bold tracking-tight">Story Catalog & Publishing</h2>
                 <p className="text-xs text-canvas/50">
-                  Manage live published stories and upcoming "Coming Soon / In-Research" drops.
+                  Manage published stories and the ones marked Coming Soon.
                 </p>
               </div>
 
@@ -2066,7 +2086,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                                   className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-400/10 transition-colors text-left disabled:opacity-50"
                                 >
                                   <SparklesIcon className={`h-3.5 w-3.5 text-amber-400 ${isSynthesizingEditorialSlug === story.slug ? 'animate-spin' : ''}`} />
-                                  <span>{isSynthesizingEditorialSlug === story.slug ? 'Synthesizing…' : 'Open in Story Studio'}</span>
+                                  <span>{isSynthesizingEditorialSlug === story.slug ? 'Building draft…' : 'Open in Story Studio'}</span>
                                 </button>
                               )}
 
@@ -2153,7 +2173,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                             <SparklesIcon className={`h-3.5 w-3.5 ${isSynthesizingEditorialSlug === story.slug ? 'animate-spin' : ''}`} />
                             <span>
                               {isSynthesizingEditorialSlug === story.slug
-                                ? 'Synthesizing…'
+                                ? 'Building draft…'
                                 : story.status === 'published'
                                 ? 'Edit in Studio'
                                 : 'Build with Templates'}
@@ -2165,7 +2185,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                               type="button"
                               disabled={isSynthesizingEditorialSlug === story.slug}
                               onClick={() => handleRegenerateEditorialStory(story)}
-                              title="Regenerate whole story copy, chapters, and authentic imagery with AI"
+                              title="Rewrite the whole story, chapters and images from scratch"
                               className="flex items-center justify-center gap-1 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-white px-2.5 py-2 text-xs font-semibold transition-all active:scale-95 disabled:opacity-50"
                             >
                               <RefreshCwIcon className={`h-3.5 w-3.5 text-amber-400 ${isSynthesizingEditorialSlug === story.slug ? 'animate-spin' : ''}`} />
@@ -2194,7 +2214,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   </span>
                 </div>
                 <p className="text-xs text-canvas/50 mt-1">
-                  Stories crafted by readers and community members using Gangan AI. Review drafts, toggle publishing status, preview interactive scripts, or moderate.
+                  Stories readers made with Gangan. Review drafts, publish or unpublish them, preview them, or remove them.
                 </p>
               </div>
 
@@ -2257,7 +2277,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search community stories by title, author name, slug, or keywords..."
+                placeholder="Search by title, author, slug or keyword…"
                 className="w-full bg-transparent text-sm text-canvas placeholder:text-canvas/40 focus:outline-none"
               />
               {searchQuery && (
@@ -2279,12 +2299,12 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   <p className="text-base font-semibold text-canvas/80">No community stories found.</p>
                   <p className="text-xs text-canvas/40 mt-1 max-w-sm mx-auto">
                     {searchQuery
-                      ? 'No stories match your search query.'
+                      ? 'No stories match your search.'
                       : userStoryFilter === 'draft'
                       ? 'No unpublished drafts found.'
                       : userStoryFilter === 'published'
                       ? 'No published community stories yet.'
-                      : 'When users generate stories in Gangan AI Studio, they will appear here with full moderation and draft controls.'}
+                      : 'Stories readers make with Gangan will show up here.'}
                   </p>
                 </div>
               ) : (
@@ -2331,7 +2351,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                             <Link
                               to={`/story/${story.slug}?fromAdmin=true`}
                               state={{ from: '/admin?tab=user_stories' }}
-                              title="Preview interactive story (Admin preview mode)"
+                              title="Preview story"
                               className="flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/90 backdrop-blur transition-all shadow"
                             >
                               <ExternalLinkIcon className="h-3.5 w-3.5 text-crier" />
@@ -2396,7 +2416,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                                 title: 'Unpublish Community Story?',
                                 description: (
                                   <span>
-                                    Are you sure you want to unpublish <strong className="text-white">"{story.title}"</strong>? It will be moved back to draft status and no longer be visible on the public library.
+                                    Unpublish <strong className="text-white">"{story.title}"</strong>? It goes back to drafts and readers will no longer see it.
                                   </span>
                                 ),
                                 confirmLabel: 'Unpublish Story',
@@ -2435,7 +2455,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                           to={`/story/${story.slug}?fromAdmin=true`}
                           state={{ from: '/admin?tab=user_stories' }}
                           className="flex items-center justify-center gap-1 rounded-xl bg-white/10 hover:bg-white/20 py-2 px-3 text-xs font-semibold text-white transition-colors"
-                          title="Open full interactive story"
+                          title="Open story"
                         >
                           <EyeIcon className="h-3.5 w-3.5" />
                           <span className="hidden sm:inline">Preview</span>
@@ -2450,7 +2470,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                               title: 'Delete Community Story?',
                               description: (
                                 <span>
-                                  Are you sure you want to permanently delete community story <strong className="text-white">"{story.title}"</strong>? This action cannot be undone.
+                                  Delete <strong className="text-white">"{story.title}"</strong> for good? You can't undo this.
                                 </span>
                               ),
                               confirmLabel: 'Delete Story',
@@ -2461,7 +2481,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                             });
                           }}
                           className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 transition-colors shrink-0"
-                          title="Permanently delete story"
+                          title="Delete story"
                         >
                           <Trash2Icon className="h-3.5 w-3.5" />
                         </button>
@@ -2490,7 +2510,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   </span>
                 </div>
                 <p className="text-xs sm:text-sm text-canvas/60 mt-1 max-w-2xl">
-                  Manage audience status and dispatch story drops. Inactive subscribers will not receive dispatches.
+                  Manage who gets the newsletter and send new stories. Inactive subscribers don't get emails.
                 </p>
               </div>
 
@@ -2560,7 +2580,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-canvas/40" />
                   <input
                     type="text"
-                    placeholder="Search subscriber email..."
+                    placeholder="Search by email…"
                     value={subscriberSearchQuery}
                     onChange={(e) => setSubscriberSearchQuery(e.target.value)}
                     className="w-full rounded-full bg-white/10 border border-white/10 py-1.5 pl-8 pr-3 text-xs text-canvas placeholder:text-canvas/40 focus:outline-none focus:border-crier/60"
@@ -2604,7 +2624,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                     {filteredSubscribers.length === 0 ? (
                       <tr>
                         <td colSpan={4} className="px-6 py-12 text-center text-canvas/40">
-                          No newsletter subscribers matching your query.
+                          No subscribers match your search.
                         </td>
                       </tr>
                     ) : (
@@ -2691,7 +2711,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                                             title: 'Reactivate Subscriber?',
                                             description: (
                                               <span>
-                                                Are you sure you want to reactivate <strong className="text-white">{sub.email}</strong>? They will resume receiving automated story drops and newsletter dispatches.
+                                                Reactivate <strong className="text-white">{sub.email}</strong>? They'll start getting new stories and newsletters again.
                                               </span>
                                             ),
                                             confirmLabel: 'Reactivate Subscriber',
@@ -2715,7 +2735,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                                             title: 'Deactivate Subscriber?',
                                             description: (
                                               <span>
-                                                Are you sure you want to deactivate <strong className="text-white">{sub.email}</strong>? They will stop receiving automated dispatches and newsletters until reactivated.
+                                                Deactivate <strong className="text-white">{sub.email}</strong>? They won't get newsletters until you reactivate them.
                                               </span>
                                             ),
                                             confirmLabel: 'Deactivate Subscriber',
@@ -2755,7 +2775,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   Public Story Inquiries & Archive Requests
                 </h2>
                 <p className="text-xs text-canvas/50">
-                  Reader-submitted historical investigations with research fee contributions.
+                  Stories readers have asked us to research, with any fee they paid.
                 </p>
               </div>
 
@@ -2787,7 +2807,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredRequests.length === 0 ? (
                 <div className="col-span-full rounded-[24px] border border-white/10 bg-white/[0.02] p-12 text-center text-canvas/40">
-                  No story requests found matching your search.
+                  No story requests match your search.
                 </div>
               ) : (
                 filteredRequests.map((req) => (
@@ -2873,7 +2893,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                           className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-[#0a0d16] px-3.5 py-1 text-xs font-bold transition-all shadow-sm active:scale-95 disabled:opacity-50"
                         >
                           <SparklesIcon className={`h-3 w-3 ${isSynthesizingRequest === req.id ? 'animate-spin' : ''}`} />
-                          <span>{isSynthesizingRequest === req.id ? 'Synthesizing…' : 'Draft in Studio'}</span>
+                          <span>{isSynthesizingRequest === req.id ? 'Building draft…' : 'Draft in Studio'}</span>
                         </button>
 
                         <button
@@ -2883,7 +2903,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                             e.stopPropagation();
                             handleSynthesizeRequestDraft(req);
                           }}
-                          title="Regenerate fresh version with AI"
+                          title="Build a fresh draft"
                           className="inline-flex items-center gap-1 rounded-full bg-white/10 hover:bg-white/20 text-white px-2.5 py-1 text-xs font-semibold transition-colors active:scale-95 disabled:opacity-50"
                         >
                           <RefreshCwIcon className={`h-3 w-3 text-amber-400 ${isSynthesizingRequest === req.id ? 'animate-spin' : ''}`} />
@@ -2909,7 +2929,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                             type="button"
                             onClick={() => setOpenRowActionMenuId(openRowActionMenuId === `req-${req.id}` ? null : `req-${req.id}`)}
                             className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-canvas/80 hover:text-white transition-colors"
-                            title="Request Options"
+                            title="More options"
                           >
                             <MoreVerticalIcon className="h-3.5 w-3.5" />
                           </button>
@@ -3053,7 +3073,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                               )}
                               {don.status === 'cancelled' && (
                                 <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-400">
-                                  Sub Cancelled
+                                  Monthly Cancelled
                                 </span>
                               )}
                             </div>
@@ -3115,7 +3135,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                                       setOpenRowActionMenuId(null);
                                       try {
                                         await navigator.clipboard.writeText(don.payment_ref || don.id);
-                                        setCopyFeedback('Copied Ref');
+                                        setCopyFeedback('Payment reference copied.');
                                         setTimeout(() => setCopyFeedback(null), 2000);
                                       } catch {}
                                     }}
@@ -3142,7 +3162,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                                       className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-amber-400 hover:bg-amber-500/10 transition-colors text-left"
                                     >
                                       <XCircleIcon className="h-3.5 w-3.5 text-amber-400" />
-                                      <span>Cancel Monthly Sub</span>
+                                      <span>Cancel Monthly Gift</span>
                                     </button>
                                   )}
 
@@ -3189,7 +3209,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   Admin Accounts
                 </h2>
                 <p className="text-xs text-canvas/50">
-                  Manage who can access the Towncrier Curator Console. Only you can see this.
+                  Manage who can use the admin console. Only you can see this.
                 </p>
               </div>
 
@@ -3269,7 +3289,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                       type="text"
                       value={newAdminName}
                       onChange={(e) => setNewAdminName(e.target.value)}
-                      placeholder="Admin Name"
+                      placeholder="Their name"
                       className="w-full rounded-xl bg-white/10 border border-white/10 px-4 py-2.5 text-sm text-canvas placeholder:text-canvas/30 focus:outline-none focus:ring-2 focus:ring-crier"
                     />
                   </div>
@@ -3398,7 +3418,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                                           title: 'Remove Administrator?',
                                           description: (
                                             <span>
-                                              Are you sure you want to revoke admin privileges for <strong className="text-white">{admin.name || admin.email}</strong> ({admin.email})? They will immediately lose access to the Towncrier Admin Console.
+                                              Remove admin access for <strong className="text-white">{admin.name || admin.email}</strong> ({admin.email})? They'll lose access to the admin console straight away.
                                             </span>
                                           ),
                                           confirmLabel: 'Remove Admin',
@@ -3449,7 +3469,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   </span>
                 </div>
                 <p className="text-xs sm:text-sm text-canvas/60 mt-1 max-w-2xl">
-                  Real-time view of members who signed up, active states, referral link tracking, token balances, and AI Studio story creation.
+                  Everyone who has signed up, with their activity, referrals, token balances and the stories they've made.
                 </p>
               </div>
 
@@ -3520,7 +3540,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-canvas/40" />
                   <input
                     type="text"
-                    placeholder="Search name, email, code..."
+                    placeholder="Search name, email or referral code…"
                     value={userSearchQuery}
                     onChange={(e) => setUserSearchQuery(e.target.value)}
                     className="w-full rounded-full bg-white/10 border border-white/10 py-1.5 pl-8 pr-3 text-xs text-canvas placeholder:text-canvas/40 focus:outline-none focus:border-crier/60"
@@ -3572,7 +3592,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                           <UsersIcon className="h-8 w-8 mx-auto mb-2 opacity-30" />
                           <p className="font-semibold text-sm">No registered users found</p>
                           <p className="text-xs text-canvas/40 mt-1">
-                            {userSearchQuery ? 'Try clearing your search query.' : 'New member signups will appear here automatically.'}
+                            {userSearchQuery ? 'Try a different search.' : 'New sign-ups will show up here.'}
                           </p>
                         </td>
                       </tr>
@@ -3595,7 +3615,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                                   onClick={async () => {
                                     try {
                                       await navigator.clipboard.writeText(user.id);
-                                      setCopyFeedback(`Copied ID for ${user.name}`);
+                                      setCopyFeedback('User ID copied.');
                                       setTimeout(() => setCopyFeedback(null), 2000);
                                     } catch {}
                                   }}
@@ -3647,7 +3667,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                                     const link = `${window.location.origin}/?ref=${user.referral_code}`;
                                     try {
                                       await navigator.clipboard.writeText(link);
-                                      setCopyFeedback(`Copied link for ${user.name}`);
+                                      setCopyFeedback('Invite link copied.');
                                       setTimeout(() => setCopyFeedback(null), 2000);
                                     } catch {}
                                   }}
@@ -3665,7 +3685,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                                     className="text-emerald-400 font-bold hover:underline flex items-center gap-1 text-xs"
                                   >
                                     <span>{user.referrals_count} {user.referrals_count === 1 ? 'referral' : 'referrals'}</span>
-                                    <span className="text-[10px] text-canvas/50">({user.referrals_count * 1} tok earned)</span>
+                                    <span className="text-[10px] text-canvas/50">({user.referrals_count * 1} tokens earned)</span>
                                   </button>
                                 ) : (
                                   <span className="text-canvas/40 text-xs">0 referrals</span>
@@ -3802,7 +3822,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                                       const link = `${window.location.origin}/?ref=${user.referral_code}`;
                                       try {
                                         await navigator.clipboard.writeText(link);
-                                        setCopyFeedback(`Copied link for ${user.name}`);
+                                        setCopyFeedback('Invite link copied.');
                                         setTimeout(() => setCopyFeedback(null), 2000);
                                       } catch {}
                                     }}
@@ -3837,11 +3857,11 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   </h2>
                   <span className="flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 text-[11px] font-mono text-emerald-400">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    Live Sync
+                    Live
                   </span>
                 </div>
                 <p className="text-xs sm:text-sm text-canvas/60 mt-1 max-w-2xl">
-                  Centralized clearinghouse for reader correspondence. Easily distinguish between direct email replies to your newsletters, website inquiries, and story feedback notes.
+                  Messages from readers in one place: replies to your newsletters, notes from the contact form and story feedback.
                 </p>
               </div>
 
@@ -3852,7 +3872,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   className="flex items-center gap-2 rounded-full bg-white/10 hover:bg-white/20 text-canvas px-4 py-2 text-xs font-semibold transition-all border border-white/5 shadow-sm"
                 >
                   <SendIcon className="h-3.5 w-3.5 text-criersoft" />
-                  <span>Compose Dispatch</span>
+                  <span>New Message</span>
                 </button>
                 <button
                   type="button"
@@ -3943,7 +3963,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   type="text"
                   value={inboxSearch}
                   onChange={(e) => setInboxSearch(e.target.value)}
-                  placeholder="Search sender, body..."
+                  placeholder="Search sender or message…"
                   className="w-full rounded-full bg-white/10 border border-white/10 pl-9 pr-8 py-1.5 text-xs text-canvas placeholder:text-canvas/40 focus:outline-none focus:ring-2 focus:ring-crier"
                 />
                 {inboxSearch && (
@@ -3967,7 +3987,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                     {filteredInboxMessages.length} message{filteredInboxMessages.length === 1 ? '' : 's'}
                   </span>
                   <span className="text-[10px] text-canvas/40">
-                    Click to view thread & reply
+                    Click a message to read and reply
                   </span>
                 </div>
 
@@ -3980,8 +4000,8 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                       <p className="text-sm font-semibold text-canvas/70">No messages found</p>
                       <p className="text-xs text-canvas/40 max-w-xs">
                         {inboxSearch
-                          ? `No results matching "${inboxSearch}". Try another search term.`
-                          : 'No reader correspondence under this category.'}
+                          ? `Nothing matches "${inboxSearch}". Try another search.`
+                          : 'No messages here yet.'}
                       </p>
                     </div>
                   ) : (
@@ -4088,7 +4108,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                             <div className="mt-2.5 pt-2 border-t border-white/5 flex items-center gap-1.5 text-[10px] font-mono text-criersoft">
                               <ReplyIcon className="h-3 w-3" />
                               <span>
-                                {msg.replies.length} staff repl{msg.replies.length === 1 ? 'y' : 'ies'} dispatched
+                                {msg.replies.length} repl{msg.replies.length === 1 ? 'y' : 'ies'} sent
                               </span>
                             </div>
                           )}
@@ -4110,7 +4130,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                     </span>
                     <h3 className="font-tight text-xl font-bold text-canvas/70">No Message Selected</h3>
                     <p className="text-xs text-canvas/40 max-w-sm">
-                      Choose an incoming correspondence from the column on the left to read reader thoughts, inspect origin context, and dispatch a branded reply.
+                      Pick a message on the left to read it and reply.
                     </p>
                   </div>
                 ) : (
@@ -4228,16 +4248,16 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                         <div className="flex-1">
                           <p className="font-semibold text-white">
                             {selectedInboxMessage.message_type === 'email_reply'
-                              ? 'Reader replied directly to newsletter dispatch'
+                              ? 'Reader replied to a newsletter'
                               : selectedInboxMessage.message_type === 'direct_message'
-                              ? 'Direct correspondence submitted through website contact desk'
-                              : 'Story reader notes and historical commentary'}
+                              ? 'Sent through the website contact form'
+                              : 'Feedback on a story'}
                           </p>
                           <p className="mt-0.5 opacity-80 leading-relaxed font-mono text-[11px]">
                             {selectedInboxMessage.source_context ||
                               (selectedInboxMessage.message_type === 'email_reply'
-                                ? 'Towncrier Dispatch Broadcast'
-                                : 'Website Contact Desk')}
+                                ? 'Towncrier newsletter'
+                                : 'Website contact form')}
                           </p>
                         </div>
                       </div>
@@ -4335,7 +4355,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider font-mono text-criersoft">
                             <ReplyIcon className="h-3.5 w-3.5" />
                             <span>
-                              Dispatched Staff Replies ({selectedInboxMessage.replies.length})
+                              Your replies ({selectedInboxMessage.replies.length})
                             </span>
                           </div>
 
@@ -4399,8 +4419,8 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                             Send another update or personal note?
                           </p>
                           <p className="text-xs text-canvas/60 mt-0.5">
-                            Your reply will be delivered directly to{' '}
-                            <strong className="text-canvas">{selectedInboxMessage.sender_email}</strong> via Resend and recorded in this thread.
+                            Your reply goes to{' '}
+                            <strong className="text-canvas">{selectedInboxMessage.sender_email}</strong> and saved in this thread.
                           </p>
                         </div>
                         <button
@@ -4409,7 +4429,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                           className="shrink-0 flex items-center justify-center gap-2 rounded-full bg-crier hover:bg-crier/90 text-white font-semibold text-xs px-5 py-2.5 shadow-md active:scale-95 transition-all"
                         >
                           <ReplyIcon className="h-3.5 w-3.5" />
-                          <span>Open Reply Studio</span>
+                          <span>Reply</span>
                         </button>
                       </div>
 
@@ -4432,10 +4452,10 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h3 className="font-tight text-xl sm:text-2xl font-bold text-white tracking-tight">
-                  Dispatched Outbox
+                  Outbox
                 </h3>
                 <p className="mt-1 text-xs sm:text-sm text-canvas/60">
-                  Full historical log of all automated and manual emails sent via Resend API.
+                  Every email we've sent, both automatic ones and ones sent by admins.
                 </p>
               </div>
 
@@ -4453,10 +4473,10 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                     setOutboxLoading(false);
                   }}
                   className="rounded-full bg-white/10 hover:bg-white/20 px-3.5 py-2 text-xs font-semibold text-white transition-colors flex items-center gap-1.5"
-                  title="Purge local storage cache and reload live records from the outbox"
+                  title="Reload the outbox"
                 >
                   <RefreshCwIcon className={`h-3.5 w-3.5 ${outboxLoading ? 'animate-spin' : ''}`} />
-                  <span>Refresh & Sync</span>
+                  <span>Refresh</span>
                 </button>
                 <button
                   type="button"
@@ -4464,7 +4484,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   className="rounded-full bg-crier hover:bg-crierdeep px-4 py-2 text-xs font-bold text-white transition-all shadow-md flex items-center gap-1.5"
                 >
                   <MailIcon className="h-3.5 w-3.5" />
-                  <span>New Dispatch</span>
+                  <span>New Email</span>
                 </button>
               </div>
             </div>
@@ -4530,7 +4550,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                           <td className="px-5 py-3.5">
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-mono font-semibold text-emerald-400">
                               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                              {item.status || 'delivered'}
+                              {item.status || 'sent'}
                             </span>
                           </td>
                           <td className="px-5 py-3.5">
@@ -4622,10 +4642,10 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                                     onClick={() => {
                                       setOpenRowActionMenuId(null);
                                       setConfirmDialog({
-                                        title: 'Delete Outbox Record?',
+                                        title: 'Delete this email record?',
                                         description: (
                                           <span>
-                                            Are you sure you want to delete the dispatch record for <strong className="text-white">"{item.subject}"</strong> to <strong className="text-white">{item.recipient_email}</strong>? It will be removed from your outbox history.
+                                            Delete the record of <strong className="text-white">"{item.subject}"</strong> sent to <strong className="text-white">{item.recipient_email}</strong>? It will be removed from the outbox. The email itself has already been sent.
                                           </span>
                                         ),
                                         confirmLabel: 'Delete Record',
@@ -4654,9 +4674,9 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                             <div className="h-10 w-10 rounded-full bg-white/5 flex items-center justify-center text-canvas/40">
                               <MailIcon className="h-5 w-5" />
                             </div>
-                            <p className="text-sm font-semibold text-white">No Dispatches in the Outbox Yet</p>
+                            <p className="text-sm font-semibold text-white">No emails sent yet</p>
                             <p className="text-xs text-canvas/50 max-w-sm">
-                              All emails sent via the Dispatch Studio or automated triggers will be permanently logged here in real-time.
+                              Every email you send, and every automatic email, will show up here.
                             </p>
                           </div>
                         </td>
@@ -4828,7 +4848,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   value={stHook}
                   onChange={(e) => setStHook(e.target.value)}
                   rows={2}
-                  placeholder="A short punchy teaser line..."
+                  placeholder="A short teaser line…"
                   className="w-full rounded-xl bg-white/10 px-4 py-2 text-xs text-canvas placeholder:text-canvas/30 focus:outline-none focus:ring-1 focus:ring-crier"
                 />
               </div>
@@ -4839,7 +4859,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   value={stSummary}
                   onChange={(e) => setStSummary(e.target.value)}
                   rows={3}
-                  placeholder="Expanded summary of the story narrative..."
+                  placeholder="A longer summary of the story…"
                   className="w-full rounded-xl bg-white/10 px-4 py-2 text-xs text-canvas placeholder:text-canvas/30 focus:outline-none focus:ring-1 focus:ring-crier"
                 />
               </div>
@@ -4958,10 +4978,10 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
           >
             <div className="flex items-center gap-3 text-emerald-400 mb-3">
               <CheckCircle2Icon className="h-7 w-7" />
-              <h3 className="font-tight text-xl font-bold">Publish Story Live?</h3>
+              <h3 className="font-tight text-xl font-bold">Publish this story?</h3>
             </div>
             <p className="text-sm text-canvas/80 leading-relaxed">
-              Are you sure you want to publish <strong className="text-white">"{publishConfirmStory.title}"</strong> live on Towncrier? Readers will immediately be able to view it.
+              Publish <strong className="text-white">"{publishConfirmStory.title}"</strong> on Towncrier? Readers will be able to see it straight away.
             </p>
 
             {/* Newsletter Dispatch Checkbox */}
@@ -4979,7 +4999,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                     Send newsletter to all active subscribers
                   </span>
                   <p className="text-[11px] text-canvas/60 mt-1 leading-snug">
-                    Dispatches the <em>"Drum roll, please: {publishConfirmStory.title} is live"</em> email newsletter to all subscribers.
+                    Sends the <em>"Drum roll, please: {publishConfirmStory.title} is live"</em> newsletter to every active subscriber.
                   </p>
                 </div>
               </label>
@@ -5003,7 +5023,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                 {isPublishingLiveStory ? (
                   <>
                     <Loader2Icon className="h-4 w-4 animate-spin" />
-                    <span>Publishing & Dispatching…</span>
+                    <span>Publishing…</span>
                   </>
                 ) : (
                   <span>Publish Now</span>
@@ -5035,7 +5055,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
               <h3 className="font-tight text-xl font-bold">Delete Story?</h3>
             </div>
             <p className="text-sm text-canvas/80 leading-relaxed">
-              Are you sure you want to delete <strong className="text-white">"{deleteConfirmStory.title}"</strong>? This custom entry will be removed from your catalog.
+              Delete <strong className="text-white">"{deleteConfirmStory.title}"</strong>? It will be removed from your story list.
             </p>
             <div className="mt-6 flex justify-end gap-3 border-t border-white/10 pt-4">
               <button
@@ -5081,7 +5101,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                 autoFocus
                 value={cmdQuery}
                 onChange={(e) => setCmdQuery(e.target.value)}
-                placeholder="Search stories, subscribers, or pages..."
+                placeholder="Search stories, subscribers or pages…"
                 className="w-full bg-transparent text-base font-medium text-white placeholder:text-canvas/40 focus:outline-none"
               />
               <button
@@ -5134,9 +5154,9 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                           <SendIcon className="h-5 w-5" />
                         </span>
                         <div>
-                          <p className="text-sm font-bold text-white">Outbox & Sent Dispatches</p>
+                          <p className="text-sm font-bold text-white">Outbox</p>
                           <p className="text-xs text-canvas/50">
-                            Delivered emails archive ({outboxList.length} logs)
+                            Sent emails ({outboxList.length})
                           </p>
                         </div>
                       </div>
@@ -5158,7 +5178,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                         <div>
                           <p className="text-sm font-bold text-white">Inbox & Replies</p>
                           <p className="text-xs text-canvas/50">
-                            Reader correspondence ({inboxMessages.length} notes
+                            Messages from readers ({inboxMessages.length}
                             {unreadInboxCount > 0 ? `, ${unreadInboxCount} unread` : ''})
                           </p>
                         </div>
@@ -5448,7 +5468,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
               <h3 className="font-tight text-xl font-bold">Delete Message?</h3>
             </div>
             <p className="text-sm text-canvas/80 leading-relaxed">
-              Are you sure you want to delete the correspondence from <strong className="text-white">"{deleteConfirmInbox.sender_name}"</strong> ({deleteConfirmInbox.sender_email})? This item will be removed permanently.
+              Delete the message from <strong className="text-white">"{deleteConfirmInbox.sender_name}"</strong> ({deleteConfirmInbox.sender_email})? You can't undo this.
             </p>
             <div className="mt-6 flex justify-end gap-3 border-t border-white/10 pt-4">
               <button
@@ -5464,7 +5484,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                 disabled={Boolean(inboxActionLoading)}
                 className="rounded-full bg-rose-600 hover:bg-rose-500 disabled:opacity-50 px-6 py-2 text-xs font-bold text-white transition-all shadow-lg"
               >
-                {inboxActionLoading ? 'Deleting...' : 'Delete'}
+                {inboxActionLoading ? 'Deleting…' : 'Delete'}
               </button>
             </div>
           </motion.div>
@@ -5584,7 +5604,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                         const link = `${window.location.origin}/?ref=${selectedUserForDetail.referral_code}`;
                         try {
                           await navigator.clipboard.writeText(link);
-                          setCopyFeedback(`Copied link for ${selectedUserForDetail.name}`);
+                          setCopyFeedback('Invite link copied.');
                           setTimeout(() => setCopyFeedback(null), 2000);
                         } catch {}
                       }}
@@ -5651,7 +5671,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                       const link = `${window.location.origin}/?ref=${selectedUserForDetail.referral_code}`;
                       try {
                         await navigator.clipboard.writeText(link);
-                        setCopyFeedback(`Copied link for ${selectedUserForDetail.name}`);
+                        setCopyFeedback('Invite link copied.');
                         setTimeout(() => setCopyFeedback(null), 2000);
                       } catch {}
                     }}
@@ -5847,7 +5867,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   onClick={async () => {
                     try {
                       await navigator.clipboard.writeText(selectedSubscriberForDetail.id);
-                      setCopyFeedback('Copied Subscriber ID!');
+                      setCopyFeedback('Subscriber ID copied.');
                       setTimeout(() => setCopyFeedback(null), 2000);
                     } catch {}
                   }}
@@ -5880,7 +5900,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                         title: 'Reactivate Subscriber?',
                         description: (
                           <span>
-                            Are you sure you want to reactivate <strong className="text-white">{sub.email}</strong>? They will resume receiving automated story drops and newsletter dispatches.
+                            Reactivate <strong className="text-white">{sub.email}</strong>? They'll start getting new stories and newsletters again.
                           </span>
                         ),
                         confirmLabel: 'Reactivate Subscriber',
@@ -5905,7 +5925,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                         title: 'Deactivate Subscriber?',
                         description: (
                           <span>
-                            Are you sure you want to deactivate <strong className="text-white">{sub.email}</strong>? They will stop receiving automated dispatches and newsletters until reactivated.
+                            Deactivate <strong className="text-white">{sub.email}</strong>? They won't get newsletters until you reactivate them.
                           </span>
                         ),
                         confirmLabel: 'Deactivate Subscriber',
@@ -6039,7 +6059,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                     onClick={async () => {
                       try {
                         await navigator.clipboard.writeText(selectedDonationForDetail.payment_ref!);
-                        setCopyFeedback('Copied Reference!');
+                        setCopyFeedback('Payment reference copied.');
                         setTimeout(() => setCopyFeedback(null), 2000);
                       } catch {}
                     }}
@@ -6147,7 +6167,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   onClick={async () => {
                     try {
                       await navigator.clipboard.writeText(selectedAdminForDetail.id);
-                      setCopyFeedback('Copied Admin ID!');
+                      setCopyFeedback('Admin ID copied.');
                       setTimeout(() => setCopyFeedback(null), 2000);
                     } catch {}
                   }}
@@ -6437,7 +6457,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
 
               <div>
                 <label className="block font-mono text-[10px] uppercase tracking-wider text-canvas/50 mb-1">
-                  Admin Note / Reason (Optional — shown on user's email receipt)
+                  Note or reason (optional, shown on the reader's email receipt)
                 </label>
                 <input
                   type="text"
@@ -6445,8 +6465,8 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   onChange={(e) => setBillingReason(e.target.value)}
                   placeholder={
                     adminBillingModal.type === 'cancel_subscription'
-                      ? 'e.g., Patron requested cancellation via email'
-                      : 'e.g., Unused tokens / research topic declined'
+                      ? 'e.g. Supporter asked to cancel by email'
+                      : 'e.g. Unused tokens, or research topic declined'
                   }
                   className="w-full rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs text-white placeholder:text-canvas/30 focus:border-crier focus:outline-none"
                 />
@@ -6454,8 +6474,8 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
 
               <p className="text-xs text-canvas/60 leading-relaxed">
                 {adminBillingModal.type === 'cancel_subscription'
-                  ? 'This will immediately stop future recurring monthly charges via Paystack, mark this patron pledge as Cancelled, and email a confirmation receipt.'
-                  : 'This will initiate a refund via Paystack, update the record status in the archive database, and automatically email a refund receipt.'}
+                  ? "We'll ask Paystack to stop future monthly charges, mark this gift as cancelled and email the supporter a confirmation."
+                  : "We'll ask Paystack to refund this payment, mark the record as refunded and email the reader a receipt."}
               </p>
             </div>
 
@@ -6481,7 +6501,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                 {isProcessingBilling && <Loader2Icon className="h-3.5 w-3.5 animate-spin" />}
                 <span>
                   {adminBillingModal.type === 'cancel_subscription'
-                    ? 'Confirm Sub Cancellation'
+                    ? 'Cancel Monthly Gift'
                     : 'Confirm Refund'}
                 </span>
               </button>

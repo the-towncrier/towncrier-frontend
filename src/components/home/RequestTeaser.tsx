@@ -46,7 +46,7 @@ export function RequestTeaser() {
         <div className="mt-8 rounded-2xl border border-dashed border-hair bg-canvas/40 p-6 text-center">
           <p className="font-tight text-base font-semibold text-ink">No requests in the queue yet.</p>
           <p className="mt-1 text-xs text-stone">
-            Be the first to ask a story and rally the community to vote!
+            Be the first to ask for a story. Others can vote on it.
           </p>
         </div>
       ) : (

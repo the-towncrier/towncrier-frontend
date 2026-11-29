@@ -24,7 +24,7 @@ export function NotFound() {
             </div>
 
             <span className="font-mono text-xs uppercase tracking-[0.25em] text-crier font-semibold">
-              Error 404 · Missing Record
+              Page not found
             </span>
 
             <h1 className="mt-3 font-tight text-4xl sm:text-6xl font-bold tracking-tight text-ink leading-[0.98]">
@@ -32,7 +32,7 @@ export function NotFound() {
             </h1>
 
             <p className="mt-4 max-w-md mx-auto text-sm sm:text-base text-stone leading-relaxed">
-              The scroll or story you are looking for has been moved, renamed, or has not been written yet.
+              The page you're looking for may have moved, or it doesn't exist yet.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">

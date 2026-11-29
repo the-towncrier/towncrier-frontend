@@ -266,7 +266,7 @@ function TokenPurchaseModal({
               <div className="mt-6 rounded-2xl border border-hair bg-canvas/60 p-5 text-center">
                 <h4 className="font-tight text-base font-bold text-ink">Sign in to buy tokens</h4>
                 <p className="mt-1 text-xs text-stone max-w-xs mx-auto leading-relaxed">
-                  You need a Towncrier account so your tokens are credited safely to your profile.
+                  Sign in first so we know whose account to add your tokens to.
                 </p>
                 <button
                   type="button"
@@ -276,7 +276,7 @@ function TokenPurchaseModal({
                   }}
                   className="mt-4 inline-flex items-center justify-center rounded-full bg-ink px-6 py-2.5 text-xs font-bold text-canvas hover:bg-black transition-all"
                 >
-                  Sign In or Sign Up
+                  Sign in or sign up
                 </button>
               </div>
             ) : (
@@ -284,7 +284,7 @@ function TokenPurchaseModal({
                 <div className="mt-4 flex items-center justify-between rounded-xl bg-canvas px-3.5 py-2 text-xs text-stone border border-hair">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                    Crediting: <strong className="text-ink font-semibold">{user.email}</strong>
+                    Tokens go to: <strong className="text-ink font-semibold">{user.email}</strong>
                   </span>
                 </div>
 
@@ -294,7 +294,7 @@ function TokenPurchaseModal({
                   className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-crier py-3.5 text-sm font-semibold text-white shadow-md hover:bg-crierdeep transition-all active:scale-[0.99] disabled:opacity-50"
                 >
                   {isPaying ? (
-                    'Opening Secure Paystack Gateway...'
+                    'Opening Paystack…'
                   ) : (
                     <>
                       <span>Pay ₦{selectedPack.priceNgn.toLocaleString()} via Paystack</span>

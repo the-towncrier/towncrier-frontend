@@ -72,7 +72,7 @@ export async function validateStoryTopic(input: string): Promise<ValidationResul
     if (pattern.test(trimmed)) {
       return {
         isValid: false,
-        reason: "Towncrier is a living archive for real history, cultural revolutions, geography, and extraordinary human stories. This request doesn't match an archival story.",
+        reason: "Towncrier tells true stories about history, culture, places and people. That request doesn't look like one, so try a real event, person or place.",
         suggestions: DEFAULT_SUGGESTIONS.slice(0, 4),
       };
     }

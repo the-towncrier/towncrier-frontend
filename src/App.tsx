@@ -51,9 +51,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <div className="h-12 w-12 rounded-full bg-rose-500/20 text-rose-400 mx-auto flex items-center justify-center font-bold text-xl">
               !
             </div>
-            <h2 className="text-xl font-bold tracking-tight">Something unexpected occurred</h2>
+            <h2 className="text-xl font-bold tracking-tight">Something went wrong</h2>
             <p className="text-sm text-white/60">
-              {this.state.error?.message || 'A transient application error occurred while loading this view.'}
+              This page didn't load properly. Reloading usually fixes it.
             </p>
             <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center">
               <button
@@ -64,13 +64,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                 }}
                 className="rounded-full bg-crier hover:bg-crier/90 px-5 py-2.5 text-xs font-semibold text-white transition-all shadow-md"
               >
-                Reload Page
+                Reload page
               </button>
               <a
-                href="/admin/login"
+                href="/"
                 className="rounded-full bg-white/10 hover:bg-white/20 px-5 py-2.5 text-xs font-semibold text-white transition-all"
               >
-                Sign In to Admin
+                Go to the homepage
               </a>
             </div>
           </div>

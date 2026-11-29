@@ -72,7 +72,7 @@ export function Support() {
             payment_ref: paymentRef,
           });
           if (!saved.success) {
-            setError(`Your payment went through (ref ${paymentRef}) but we could not record it. Please contact us with that reference.`);
+            setError(`Your payment went through, but we couldn't record it. Email inbox@thetowncrier.fyi with reference ${paymentRef} and we'll sort it out.`);
           }
 
           setDonationReceipt({
@@ -409,7 +409,7 @@ export function Support() {
                     onClick={() => setShowModal(false)}
                     className="w-full rounded-full bg-ink py-3.5 text-sm font-semibold text-canvas shadow transition-all hover:bg-stone/90 active:scale-[0.99]"
                   >
-                    Done & Return to Towncrier
+                    Done
                   </button>
                 </div>
               </div>
