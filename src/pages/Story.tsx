@@ -96,6 +96,7 @@ export function StoryPage() {
   const [isLoadingLive, setIsLoadingLive] = useState(() => !getStoryBySlug(slug));
 
   const [isPublishing, setIsPublishing] = useState(false);
+  const [publishFailed, setPublishFailed] = useState(false);
   const [publishedSuccess, setPublishedSuccess] = useState(false);
 
   const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
@@ -156,7 +157,7 @@ export function StoryPage() {
         <p className="mt-3 text-stone">This one isn’t in the archive yet.</p>
         <div className="mt-8 flex gap-2">
           <Link to="/" className="rounded-full bg-ink px-6 py-3 text-sm font-semibold text-canvas">Back to stories</Link>
-          <Link to="/studio" className="rounded-full bg-amber-400 px-6 py-3 text-sm font-semibold text-[#0a0d16]">Create it with AI</Link>
+          <Link to="/studio" className="rounded-full bg-amber-400 px-6 py-3 text-sm font-semibold text-[#0a0d16]">Make it with Gangan</Link>
         </div>
       </main>
     );
@@ -191,7 +192,11 @@ export function StoryPage() {
     if (!story) return;
     setIsPublishing(true);
     try {
-      await publishUserStoryInDb(story.slug);
+      if (!(await publishUserStoryInDb(story.slug))) {
+        setPublishFailed(true);
+        return;
+      }
+      setPublishFailed(false);
       setStory({ ...story, status: 'published' });
       setPublishedSuccess(true);
       setTimeout(() => setPublishedSuccess(false), 4000);
@@ -261,7 +266,7 @@ export function StoryPage() {
           {/* Unlock action card */}
           <div className="mt-7 w-full rounded-3xl border border-white/15 bg-white/[0.04] p-6 shadow-2xl backdrop-blur-xl">
             <p className="text-xs text-white/60 mb-4 font-sans">
-              Story Tokens allow you to create new stories or unlock stories created by readers.
+              Tokens let you make new stories or unlock stories other readers have made.
               <br />
               Your balance: <strong className="text-white font-bold">{tokens} {tokens === 1 ? 'Token' : 'Tokens'}</strong>.
             </p>
@@ -322,7 +327,7 @@ export function StoryPage() {
             className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 hover:bg-emerald-600 px-3.5 py-1 text-xs font-bold text-white transition-all shadow-sm active:scale-95 disabled:opacity-50"
           >
             <Globe className="h-3.5 w-3.5" />
-            <span>{isPublishing ? 'Publishing...' : publishedSuccess ? 'Published to Archive' : 'Publish Now to Archive'}</span>
+            <span>{isPublishing ? 'Publishing…' : publishedSuccess ? 'Published' : publishFailed ? "Couldn't publish. Try again" : 'Publish now'}</span>
           </button>
         </aside>
       )}

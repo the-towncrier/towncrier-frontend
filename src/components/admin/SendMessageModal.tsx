@@ -40,6 +40,7 @@ import { EMAIL_TEMPLATES, REPLY_TEMPLATES, EmailAttachment, sendEmailWithResend,
 import { stories } from '../../data/stories';
 import { Story } from '../../types/story';
 import { getUserStoriesFromDb } from '../../lib/data';
+import { userMessage } from '../../lib/api';
 
 interface Recipient {
   email: string;
@@ -551,7 +552,7 @@ export function SendMessageModal({
       if (recipientList.length === 0) {
         setFeedback({
           type: 'error',
-          message: 'No active subscribers available to receive this broadcast. Check audience status.',
+          message: 'There are no active subscribers to send this to.',
         });
         return;
       }
@@ -559,19 +560,19 @@ export function SendMessageModal({
       if (selectedEmails.length === 0) {
         setFeedback({
           type: 'error',
-          message: 'Please select or enter at least one recipient email address.',
+          message: 'Please add at least one recipient.',
         });
         return;
       }
       recipientList = selectedEmails.filter((em) => /^\S+@\S+\.\S+$/.test(em));
       if (recipientList.length === 0) {
-        setFeedback({ type: 'error', message: 'No valid email addresses selected.' });
+        setFeedback({ type: 'error', message: "None of the selected addresses look like valid emails. Please check them." });
         return;
       }
     }
 
     if (!subject.trim()) {
-      setFeedback({ type: 'error', message: 'Please enter an email subject line.' });
+      setFeedback({ type: 'error', message: 'Please add a subject line.' });
       return;
     }
 
@@ -692,7 +693,7 @@ export function SendMessageModal({
         if (res.success) {
           successCount++;
         } else {
-          lastError = res.error || 'Unknown send error';
+          lastError = res.error || "We couldn't send this email.";
         }
       }
 
@@ -707,10 +708,10 @@ export function SendMessageModal({
         setFeedback({
           type: 'success',
           message: isReplyMode
-            ? `Reply dispatched successfully to ${recipientList[0]}! Thread logged in Inbox.`
-            : `Dispatched successfully to ${successCount} recipient${
+            ? `Reply sent to ${recipientList[0]}. It's saved in the Inbox thread.`
+            : `Email sent to ${successCount} recipient${
                 successCount > 1 ? 's' : ''
-              }! Each email was individually customized with their dynamic info.`,
+              }.`,
         });
         setTimeout(() => onClose(), 2000);
       } else if (successCount > 0) {
@@ -723,20 +724,20 @@ export function SendMessageModal({
         }
         setFeedback({
           type: 'success',
-          message: `Dispatched to ${successCount}/${recipientList.length}. Some failed: ${lastError}`,
+          message: `Sent to ${successCount} of ${recipientList.length} recipients. The rest didn't go through: ${lastError}`,
         });
       } else {
         setFeedback({
           type: 'error',
           message:
             lastError ||
-            'Resend dispatch failed. Check your API key and verify your domain status in Resend.',
+            "We couldn't send this email. Please try again.",
         });
       }
     } catch (err: any) {
       setFeedback({
         type: 'error',
-        message: err?.message || 'Unexpected failure while transmitting dispatches.',
+        message: userMessage(err, "We couldn't send this email. Please try again."),
       });
     } finally {
       setIsSending(false);
@@ -860,12 +861,12 @@ export function SendMessageModal({
                 <h3 className="font-tight text-base sm:text-lg md:text-xl font-bold tracking-tight truncate text-white">
                   {isReplyMode
                     ? `Reply to ${replyToMessage?.senderName || selectedEmails[0] || 'Reader'}`
-                    : 'Towncrier Dispatch Studio'}
+                    : 'Send an Email'}
                 </h3>
                 <p className="text-[11px] sm:text-xs text-white/50 truncate">
                   {currentStep === 1
-                    ? 'Step 1 of 2: Select Email Template'
-                    : `Step 2 of 2: Compose & Live Preview (${currentTemplate.name})`}
+                    ? 'Step 1 of 2: Pick a template'
+                    : `Step 2 of 2: Write and preview (${currentTemplate.name})`}
                 </p>
               </div>
             </div>
@@ -895,7 +896,7 @@ export function SendMessageModal({
                   }`}
                 >
                   <PenToolIcon className="h-3.5 w-3.5" />
-                  <span>2. Compose & Live Preview</span>
+                  <span>2. Write & Preview</span>
                 </button>
               </div>
 
@@ -929,7 +930,7 @@ export function SendMessageModal({
                 )}
                 <div className="flex-1">
                   <p className="font-semibold">
-                    {feedback.type === 'success' ? 'Dispatch Status' : 'Notice'}
+                    {feedback.type === 'success' ? 'Sent' : 'Not sent'}
                   </p>
                   <p className="mt-0.5 text-xs opacity-90">{feedback.message}</p>
                 </div>
@@ -944,10 +945,10 @@ export function SendMessageModal({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
                   <div>
                     <h4 className="font-tight text-xl font-bold tracking-tight text-white">
-                      Explore Email Templates
+                      Email Templates
                     </h4>
                     <p className="text-xs text-white/50">
-                      Visual email templates crafted for dispatches, replies, donor receipts, and story milestones.
+                      Templates for newsletters, replies, donor receipts and story updates.
                     </p>
                   </div>
 
@@ -956,7 +957,7 @@ export function SendMessageModal({
                     {[
                       { id: 'all', label: 'All Templates' },
                       { id: 'welcome', label: 'Welcome' },
-                      { id: 'dispatch', label: 'Dispatches' },
+                      { id: 'dispatch', label: 'Broadcasts' },
                       { id: 'request', label: 'Requests' },
                       { id: 'thank_you', label: 'Donations' },
                       { id: 'referral', label: 'Referrals' },
@@ -1089,7 +1090,7 @@ export function SendMessageModal({
                     onClick={() => setCurrentStep(2)}
                     className="inline-flex items-center gap-2 rounded-full bg-crier hover:bg-crier/90 text-white px-6 py-2.5 text-xs font-bold transition-all shadow-md active:scale-95"
                   >
-                    <span>Proceed to Compose & Preview</span>
+                    <span>Continue to Write & Preview</span>
                     <ArrowRightIcon className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -1158,10 +1159,10 @@ export function SendMessageModal({
                     {sendMode === 'all' ? (
                       <div className="rounded-xl bg-white/[0.04] border border-white/5 px-3.5 py-2.5 text-xs text-white/70 flex items-center justify-between">
                         <p>
-                          Broadcasting individually to <strong className="text-white">{activeSubscribersList.length} active readers</strong>. Inactive subscribers are automatically excluded.
+                          Each of the <strong className="text-white">{activeSubscribersList.length} active subscribers</strong> gets their own copy. Inactive subscribers are left out.
                         </p>
                         <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full font-bold">
-                          ✦ Safe Dispatch Active
+                          ✦ Inactive left out
                         </span>
                       </div>
                     ) : (
@@ -1200,7 +1201,7 @@ export function SendMessageModal({
                               setShowDropdown(true);
                             }}
                             onFocus={() => setShowDropdown(true)}
-                            placeholder="Type email or name to search database..."
+                            placeholder="Search by name or email…"
                             className="w-full rounded-xl bg-[#161F30] border border-white/10 pl-9 pr-24 py-2 text-xs font-semibold text-white placeholder-white/30 focus:border-crier focus:outline-none"
                           />
                           {emailSearchQuery.includes('@') && !selectedEmails.includes(emailSearchQuery.trim()) && (
@@ -1415,7 +1416,7 @@ export function SendMessageModal({
                         type="text"
                         value={subject}
                         onChange={(e) => setSubject(e.target.value)}
-                        placeholder="Email subject..."
+                        placeholder="Email subject…"
                         className="w-full rounded-xl bg-[#161F30] border border-white/10 px-3.5 py-2 text-xs font-semibold text-white focus:border-crier"
                       />
                     </div>
@@ -1428,7 +1429,7 @@ export function SendMessageModal({
                         type="text"
                         value={headline}
                         onChange={(e) => setHeadline(e.target.value)}
-                        placeholder="Primary title shown in email..."
+                        placeholder="Main title shown in the email…"
                         className="w-full rounded-xl bg-[#161F30] border border-white/10 px-3.5 py-2 text-xs font-semibold text-white focus:border-crier"
                       />
                     </div>
@@ -1512,7 +1513,7 @@ export function SendMessageModal({
                         value={previewRecipientEmail}
                         onChange={(e) => setPreviewRecipientEmail(e.target.value)}
                         className="rounded-lg bg-[#161F30] border border-white/10 px-2 py-1 text-[11px] font-mono text-white/80 max-w-[150px] truncate"
-                        title="Simulate recipient context"
+                        title="Preview as a specific recipient"
                       >
                         <option value="">Default Preview</option>
                         {availableRecipients.slice(0, 10).map((r) => (
@@ -1603,15 +1604,15 @@ export function SendMessageModal({
                       {isSending ? (
                         <>
                           <Loader2Icon className="h-4 w-4 animate-spin" />
-                          <span>Transmitting Dispatches...</span>
+                          <span>Sending…</span>
                         </>
                       ) : (
                         <>
                           <SendIcon className="h-4 w-4" />
                           <span>
                             {sendMode === 'all'
-                              ? `Dispatch to ${activeSubscribersList.length} Subscribers`
-                              : `Dispatch to ${selectedEmails.length} Recipient${selectedEmails.length === 1 ? '' : 's'}`}
+                              ? `Send to ${activeSubscribersList.length} Subscribers`
+                              : `Send to ${selectedEmails.length} Recipient${selectedEmails.length === 1 ? '' : 's'}`}
                           </span>
                         </>
                       )}

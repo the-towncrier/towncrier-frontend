@@ -1,5 +1,5 @@
 import { recordOutboxEmail, cleanEmailSnippet } from './data';
-import { apiRequest } from './api';
+import { apiRequest, userMessage } from './api';
 export interface EmailAttachment {
   filename: string;
   content: string; // base64
@@ -712,7 +712,7 @@ export async function sendEmailWithResend(payload: EmailPayload): Promise<{ succ
     }).catch((err) => console.error('Outbox log failed:', err));
     return { success: true, id: json.id };
   } catch (err: any) {
-    const networkErr = err?.message || 'Sending the email failed.';
+    const networkErr = userMessage(err, "We couldn't send this email. Please try again.");
     recordOutboxEmail({
       recipient_email: toList.join(', '),
       admin_name: payload.adminName || 'Towncrier Editorial',

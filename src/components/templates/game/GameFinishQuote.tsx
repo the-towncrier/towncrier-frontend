@@ -23,7 +23,7 @@ export function GameFinishQuote({ story }: TemplateProps) {
       <div className="mt-8 flex flex-wrap gap-2">
         {options.map((o) => <button key={o} type="button" disabled={!!pick} onClick={() => setPick(o)} className={`h-12 rounded-full px-6 font-tight font-bold transition-colors duration-150 ${pick && o === missing ? 'bg-tc-sun text-ink' : pick === o ? 'bg-tc-tomato text-ink' : 'bg-white text-crier hover:bg-crierlight'}`}>{o}</button>)}
       </div>
-      <p className="mt-4 h-6 text-sm text-criersoft" aria-live="polite">{pick ? pick === missing ? 'Word perfect.' : 'Close — see the answer above.' : ''}{pick && <button type="button" onClick={() => setPick(null)} className="ml-3 text-white underline">Try again</button>}</p>
+      <p className="mt-4 h-6 text-sm text-criersoft" aria-live="polite">{pick ? pick === missing ? 'Word perfect.' : 'Close. The answer is above.' : ''}{pick && <button type="button" onClick={() => setPick(null)} className="ml-3 text-white underline">Try again</button>}</p>
     </section>);
 
 }

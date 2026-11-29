@@ -30,10 +30,10 @@ export function Unsubscribe() {
       if (res.success) {
         setIsSuccess(true);
       } else {
-        setErrorMessage(res.error || 'Failed to unsubscribe. Please try again.');
+        setErrorMessage("We couldn't unsubscribe you just now. Email inbox@thetowncrier.fyi and we'll take you off the list.");
       }
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Something went wrong. Please try again.');
+      setErrorMessage("We couldn't unsubscribe you just now. Email inbox@thetowncrier.fyi and we'll take you off the list.");
     } finally {
       setIsLoading(false);
     }
@@ -47,10 +47,10 @@ export function Unsubscribe() {
       if (res.success) {
         setResubscribed(true);
       } else {
-        setErrorMessage(res.error || 'Failed to resubscribe.');
+        setErrorMessage(res.error || "We couldn't resubscribe you. Please try again.");
       }
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Failed to resubscribe.');
+      setErrorMessage("We couldn't resubscribe you. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -91,14 +91,14 @@ export function Unsubscribe() {
               {/* Badge */}
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/10 border border-red-500/20 text-red-400 text-[10px] font-mono uppercase tracking-wider font-bold mb-5">
                 <MailXIcon className="w-3 h-3" />
-                <span>Mailing List Preferences</span>
+                <span>Email preferences</span>
               </div>
 
               <h1 className="font-tight text-2xl font-bold tracking-tight text-white mb-2">
                 Unsubscribe from newsletter
               </h1>
               <p className="text-canvas/60 text-sm leading-relaxed mb-6">
-                Are you sure? You will stop receiving our weekly historical dispatches, soundscape stories, and cultural chronicles.
+                Are you sure? You'll stop getting new stories and newsletters from us.
               </p>
 
               {errorMessage && (
@@ -132,7 +132,7 @@ export function Unsubscribe() {
                   {isLoading ? (
                     <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                   ) : (
-                    <span>Confirm Unsubscribe</span>
+                    <span>Unsubscribe</span>
                   )}
                 </button>
               </form>
@@ -171,7 +171,7 @@ export function Unsubscribe() {
                     disabled={isLoading}
                     className="text-xs font-mono text-crier hover:underline transition-colors"
                   >
-                    Unsubscribed by mistake? Click here to resubscribe.
+                    Unsubscribed by mistake? Resubscribe
                   </button>
                 </div>
               )}
@@ -180,7 +180,7 @@ export function Unsubscribe() {
                 to="/"
                 className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-crier hover:bg-crierdeep text-white font-tight font-bold text-sm py-3.5 px-6 transition-all shadow-lg shadow-crier/20"
               >
-                <span>Visit Towncrier Website →</span>
+                <span>Back to Towncrier →</span>
               </Link>
             </div>
           )}

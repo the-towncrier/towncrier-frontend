@@ -129,7 +129,7 @@ export function RequestStory({ paymentOutcome = 'success' }: RequestStoryProps) 
       payment_ref: ref,
     });
     if (!saved.success) {
-      setError(`Your payment went through (ref ${ref}) but we could not save the request. Please contact us with that reference.`);
+      setError(`Your payment went through, but we couldn't save your request. Email inbox@thetowncrier.fyi with reference ${ref} and we'll sort it out.`);
     }
   };
 
@@ -323,7 +323,7 @@ export function RequestStory({ paymentOutcome = 'success' }: RequestStoryProps) 
               <div className="mt-12 rounded-[28px] bg-paperwhite p-12 text-center text-stone border border-hair">
                 <p className="font-tight text-2xl font-bold text-ink">The queue is empty.</p>
                 <p className="mt-2 text-sm max-w-md mx-auto text-stone">
-                  No public story requests yet. Ask the first story above to start the community investigation queue!
+                  No requests yet. Ask for the first story above and others can vote on it.
                 </p>
               </div>
             ) : (

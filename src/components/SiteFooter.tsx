@@ -4,7 +4,7 @@ import { ArrowRightIcon, CheckIcon, Loader2Icon } from 'lucide-react';
 import { TowncrierMark, TowncrierWordmark } from './brand/TowncrierLogo';
 import { addSubscriber } from '../lib/data';
 
-type State = 'idle' | 'loading' | 'done' | 'error';
+type State = 'idle' | 'loading' | 'done' | 'error' | 'failed';
 
 export function SiteFooter() {
   const [email, setEmail] = useState('');
@@ -18,7 +18,7 @@ export function SiteFooter() {
     }
     setState('loading');
     const { success } = await addSubscriber(email);
-    setState(success ? 'done' : 'error');
+    setState(success ? 'done' : 'failed');
   };
 
   return (
@@ -39,7 +39,7 @@ export function SiteFooter() {
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
-                  if (state === 'error') setState('idle');
+                  if (state === 'error' || state === 'failed') setState('idle');
                 }}
                 placeholder="you@email.com"
                 disabled={state === 'done'}
@@ -51,6 +51,7 @@ export function SiteFooter() {
               </button>
             </form>
             {state === 'error' && <p className="mt-2 pl-4 text-xs text-criersoft">That email doesn’t look right.</p>}
+            {state === 'failed' && <p className="mt-2 pl-4 text-xs text-criersoft">We couldn’t sign you up just now. Please try again.</p>}
           </div>
           <nav aria-label="Footer" className="grid grid-cols-2 gap-6 sm:gap-8 text-sm md:col-span-6 md:grid-cols-3">
             {[

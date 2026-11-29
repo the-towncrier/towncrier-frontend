@@ -31,7 +31,7 @@ export function AdminLogin() {
           <Gangan size={96} mood={user && !adminRole && !loading ? 'surprised' : 'excited'} />
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-ink/5 px-3 py-1 font-mono text-[10px] uppercase tracking-widest text-stone font-semibold">
-          <LockIcon className="h-3 w-3" /> Curatorial Console
+          <LockIcon className="h-3 w-3" /> Admin Console
         </span>
 
         {loading ? (

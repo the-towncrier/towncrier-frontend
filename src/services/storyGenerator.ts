@@ -26,12 +26,12 @@ export interface GenerationProgress {
 }
 
 const GANGAN_LOADING_COMMENTS = [
-  'Consulting global & African historical archives…',
-  'Extracting verified records and authentic photography…',
-  'Classifying narrative archetype & editorial layout…',
-  'Composing soundscapes and dynamic chapter beats…',
-  'Polishing interactive typography and archival dossier…',
-  'Reviewing the master draft. Looking legendary!',
+  'Digging through the history books…',
+  'Hunting for real photos from the time…',
+  'Working out how this story should be told…',
+  'Choosing the sounds and shaping the chapters…',
+  'Tidying up the last pages…',
+  'One last read. Looking good.',
 ];
 
 /**
@@ -57,7 +57,7 @@ export async function generateStory(
   // Step 1: Validate Topic Guardrails
   const validation = await validateStoryTopic(topic);
   if (!validation.isValid) {
-    const err = new Error(validation.reason || 'Invalid story topic');
+    const err = new Error(validation.reason || "We couldn't make a story from that topic. Try a real event, person or place from history.");
     (err as any).suggestions = validation.suggestions;
     throw err;
   }
@@ -76,7 +76,7 @@ export async function generateStory(
     }
   };
 
-  report(1, 'Connecting to historical records & archives...');
+  report(1, 'Researching your topic…');
   await new Promise((r) => setTimeout(r, 450));
 
   // Step 2: Fetch Wikipedia only if it genuinely relates to the prompt (never overwrite prompt)
@@ -97,14 +97,14 @@ export async function generateStory(
   );
   const wikiData = isRelevantWiki ? rawWiki : null;
 
-  report(2, 'Curating authentic archival photography & portraits...');
+  report(2, 'Finding pictures…');
   const curated = await curateStoryImages(cleanTitle, region, wikiData);
   const heroImg = curated.heroImage;
   const ch1Img = curated.chapter1Image;
   const ch2Img = curated.chapter2Image;
   const ch3Img = curated.chapter3Image;
 
-  report(3, 'Directing visual architecture & custom typography...');
+  report(3, 'Planning the layout…');
   await new Promise((r) => setTimeout(r, 450));
 
   // Step 3: Classify Archetype based on Topic & Content
@@ -186,7 +186,7 @@ export async function generateStory(
     onAccent: '#0a0d16',
   };
 
-  report(4, 'Synthesizing dynamic interactive scenes & visual layouts...');
+  report(4, 'Writing the story…');
   const assembled = await createAssembledAiStory({
     id: slug,
     prompt: topic,
@@ -335,7 +335,7 @@ export async function generateStory(
         by: `${cleanTitle} · Documented Address`,
         tone: 'dark',
         speak: true,
-        note: 'Narrated with live speech synthesis.',
+        note: 'Read aloud by your device.',
       },
       {
         kind: 'chapter',
@@ -670,6 +670,6 @@ export async function generateStory(
     scenes,
   };
 
-  report(5, 'Story complete and ready!');
+  report(5, 'Your story is ready');
   return { story, script };
 }

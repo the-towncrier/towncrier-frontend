@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, ReactNode } from 'react
 import { EyeIcon, EyeOffIcon, XIcon } from 'lucide-react';
 import * as neonAuth from '../lib/neonAuth';
 import { TowncrierMark } from '../components/brand/TowncrierLogo';
-import { apiRequest } from '../lib/api';
+import { apiRequest, userMessage } from '../lib/api';
 import { syncUserProfileToDb, addSubscriber } from '../lib/data';
 
 export interface UserProfile {
@@ -48,7 +48,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 function asError(e: unknown, fallback: string): Error {
-  return e instanceof Error ? e : new Error(fallback);
+  return new Error(userMessage(e, fallback));
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -118,7 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (e instanceof neonAuth.AuthError && e.code === 'EMAIL_NOT_VERIFIED') {
         return { error: null, needsVerification: true };
       }
-      return { error: asError(e, 'Sign in failed.') };
+      return { error: asError(e, "We couldn't sign you in. Please try again.") };
     }
   };
 
@@ -132,7 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       return { error: null, needsVerification: true };
     } catch (e) {
-      return { error: asError(e, 'Sign up failed.') };
+      return { error: asError(e, "We couldn't create your account. Please try again.") };
     }
   };
 
@@ -142,7 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await applySignedInUser(toUserProfile(verified));
       return { error: null };
     } catch (e) {
-      return { error: asError(e, 'Verification failed.') };
+      return { error: asError(e, "We couldn't confirm that code. Please try again.") };
     }
   };
 
@@ -151,7 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await neonAuth.sendVerificationOtp(email);
       return { error: null };
     } catch (e) {
-      return { error: asError(e, 'Could not send a new code.') };
+      return { error: asError(e, "We couldn't send a new code. Please try again.") };
     }
   };
 
@@ -267,7 +267,7 @@ function AuthModal({
 }: {
   mode: 'signin' | 'signup';
   onClose: () => void;
-  onGoogle: () => void;
+  onGoogle: () => Promise<void>;
   onEmailSignIn: (email: string, pass: string) => Promise<SignUpResult>;
   onEmailSignUp: (email: string, pass: string, name: string) => Promise<SignUpResult>;
   onVerify: (email: string, code: string) => Promise<{ error: Error | null }>;
@@ -331,7 +331,7 @@ function AuthModal({
       return;
     }
     if (forgotCooldown > 0) {
-      setErrorMsg(`Please wait ${forgotCooldown}s before requesting another reset link.`);
+      setErrorMsg(`You can ask for another link in ${forgotCooldown} seconds.`);
       return;
     }
     setLoading(true);
@@ -339,10 +339,10 @@ function AuthModal({
     setSuccessMsg('');
     try {
       await neonAuth.requestPasswordReset(email.trim(), `${window.location.origin}/studio`);
-      setSuccessMsg(`We've dispatched a secure password reset link to ${email}. For your protection, this link expires in 15 minutes. Check your inbox and spam folder.`);
+      setSuccessMsg(`If there's an account for ${email}, we've sent it a link to reset your password. Check your inbox, and your spam folder just in case.`);
       setForgotCooldown(60);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to send recovery email.');
+      setErrorMsg(userMessage(err, "We couldn't send the reset link. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -356,7 +356,7 @@ function AuthModal({
     if (error) {
       setErrorMsg(error.message);
     } else {
-      setSuccessMsg('New 6-digit verification code dispatched to your inbox.');
+      setSuccessMsg('We sent you a new code. Check your inbox.');
       setResendCooldown(30);
     }
     setLoading(false);
@@ -365,12 +365,12 @@ function AuthModal({
   const handleVerifyOtpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pendingOtp) {
-      setErrorMsg('No pending verification session. Please sign up again.');
+      setErrorMsg('Something went wrong with this sign-up. Please start again.');
       return;
     }
     const cleanCode = otpCode.replace(/\D/g, '').trim();
     if (cleanCode.length !== 6) {
-      setErrorMsg('Please enter the full 6-digit confirmation code.');
+      setErrorMsg('Please enter all 6 digits of the code.');
       return;
     }
 
@@ -379,7 +379,7 @@ function AuthModal({
     const { error } = await onVerify(pendingOtp.email, cleanCode);
     setLoading(false);
     if (error) {
-      setErrorMsg(error.message || 'Invalid verification code. Please check your email and try again.');
+      setErrorMsg(error.message || "That code isn't right. Check the email we sent and try again.");
       return;
     }
     if (marketingConsent) {
@@ -391,12 +391,12 @@ function AuthModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password.trim()) {
-      setErrorMsg('Please provide both email and password.');
+      setErrorMsg('Please enter your email and password.');
       return;
     }
 
     if (mode === 'signup' && !acceptedTerms) {
-      setErrorMsg('You must agree to the Terms of Service and Privacy Policy to continue.');
+      setErrorMsg('Please agree to the Terms of Service and Privacy Policy to continue.');
       return;
     }
 
@@ -414,7 +414,7 @@ function AuthModal({
       const { error, needsVerification } = await onEmailSignUp(email.trim(), password, name.trim());
       setLoading(false);
       if (error) {
-        setErrorMsg(error.message || 'Account creation error. Please try again.');
+        setErrorMsg(error.message || "We couldn't create your account. Please try again.");
       } else if (needsVerification) {
         startVerification(email.trim());
       }
@@ -424,7 +424,7 @@ function AuthModal({
     const { error, needsVerification } = await onEmailSignIn(email.trim(), password);
     setLoading(false);
     if (error) {
-      setErrorMsg(error.message || 'Invalid email or password.');
+      setErrorMsg(error.message || "That email and password don't match. Please try again.");
     } else if (needsVerification) {
       startVerification(email.trim());
     }
@@ -458,7 +458,7 @@ function AuthModal({
             {mode === 'verify_otp'
               ? `We sent a 6-digit confirmation code to ${pendingOtp?.email || email}. Enter it below.`
               : mode === 'forgot'
-              ? 'Enter your registered email address and we will send you a secure link to reset your password.'
+              ? "Enter the email you signed up with and we'll send you a link to reset your password."
               : mode === 'signup'
               ? 'Save drafts, publish stories, and earn 2 free starter tokens.'
               : 'Sign in to access your drafts, stories, and token balance.'}
@@ -470,7 +470,7 @@ function AuthModal({
           <div className="mb-4 flex items-center gap-2 rounded-2xl bg-emerald-50 border border-emerald-200 px-3.5 py-2 text-xs text-emerald-800">
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white font-bold text-[10px] shrink-0">🎁</span>
             <span className="font-medium">
-              You were invited! Complete sign up to claim your <strong>2 starter story tokens</strong>.
+              A friend invited you. Sign up to get your <strong>2 free story tokens</strong>.
             </span>
           </div>
         )}
@@ -511,7 +511,7 @@ function AuthModal({
                 disabled={loading || otpCode.length !== 6}
                 className="w-full rounded-full bg-crier py-3 text-sm font-bold text-white shadow-md hover:bg-crierdeep transition-all active:scale-[0.99] disabled:opacity-50"
               >
-                {loading ? 'Verifying code...' : 'Verify & Activate Account'}
+                {loading ? 'Checking code…' : 'Confirm email'}
               </button>
             </form>
 
@@ -567,7 +567,7 @@ function AuthModal({
                   disabled={loading}
                   className="mt-2 w-full rounded-full bg-crier py-3 text-sm font-bold text-white shadow-md hover:bg-crierdeep transition-all active:scale-[0.99] disabled:opacity-50"
                 >
-                  {loading ? 'Sending link...' : 'Send Reset Link'}
+                  {loading ? 'Sending link…' : 'Send reset link'}
                 </button>
               </form>
             ) : null}
@@ -586,7 +586,11 @@ function AuthModal({
           <>
             {/* Google */}
             <button
-              onClick={onGoogle}
+              onClick={() =>
+                Promise.resolve(onGoogle()).catch((err) =>
+                  setErrorMsg(userMessage(err, "We couldn't open Google sign-in. Please try again."))
+                )
+              }
               type="button"
               className="flex w-full items-center justify-center gap-3 rounded-xl border border-hair bg-white py-2.5 text-sm font-semibold text-ink shadow-sm transition-all hover:bg-canvas hover:border-stone/30 active:scale-[0.99]"
             >
@@ -615,7 +619,7 @@ function AuthModal({
               {mode === 'signup' && (
                 <div>
                   <label className="block text-xs font-semibold text-stone mb-1.5">
-                    Your Name / Author Name
+                    Your name
                   </label>
                   <input
                     type="text"
@@ -651,7 +655,7 @@ function AuthModal({
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="text-xs font-semibold text-stone">
-                      Referral Code (Optional)
+                      Referral code (optional)
                     </label>
                     {referralCode && (
                       <span className="text-[10px] font-mono font-bold text-emerald-600 uppercase">
@@ -702,7 +706,7 @@ function AuthModal({
                       className="mt-0.5 rounded border-hair text-crier focus:ring-crier h-4 w-4 shrink-0 accent-crier"
                     />
                     <span>
-                      Keep me updated with monthly story drops, archival discoveries, and editorial newsletters. (Unsubscribe anytime).
+                      Send me new stories and the occasional newsletter. You can unsubscribe anytime.
                     </span>
                   </label>
                 </div>
@@ -735,9 +739,9 @@ function AuthModal({
                 className="mt-2 w-full rounded-full bg-crier py-3 text-sm font-bold text-white shadow-md hover:bg-crierdeep transition-all active:scale-[0.99] disabled:opacity-50"
               >
                 {loading
-                  ? 'Please wait...'
+                  ? 'Please wait…'
                   : mode === 'signup'
-                  ? 'Create Account & Verify'
+                  ? 'Create account'
                   : 'Sign In'}
               </button>
             </form>

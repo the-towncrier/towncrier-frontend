@@ -190,7 +190,7 @@ function synthesizeSectionData(sectionId: SectionId, current: AiStory): AiStory 
           title: `${topic} Oral Dispatch`,
           length: '1:45',
           seconds: 105,
-          note: 'Narrated with device speech synthesis',
+          note: 'Read aloud by your device',
           transcript: updated.body,
           layers: ['Wind', 'Drums', 'Crowd', 'Voices'],
         };
@@ -568,7 +568,7 @@ export function TemplateStoryEditor({
             title: `${titleStr} Oral Dispatch`,
             length: '1:45',
             seconds: 105,
-            note: 'Narrated with device speech synthesis',
+            note: 'Read aloud by your device',
             transcript: [hookStr, summaryStr],
             layers: ['Wind', 'Drums', 'Crowd', 'Voices'],
           },
@@ -1430,7 +1430,7 @@ export function TemplateStoryEditor({
                 Visual Editor Canvas
               </p>
               <p className="text-xs text-stone mt-0.5">
-                Switch templates instantly — all headlines, dates, and authentic photos automatically move with your changes.
+                Switch templates instantly. Headlines, dates and photos move over with your changes.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -1765,7 +1765,7 @@ export function TemplateStoryEditor({
                       : 'text-white/60 hover:text-white'
                   }`}
                 >
-                  Before ("Then" — {aiStory.compare?.then?.year || aiStory.year || 'Historic'})
+                  Before ("Then", {aiStory.compare?.then?.year || aiStory.year || 'Historic'})
                 </button>
                 <button
                   type="button"
@@ -1779,7 +1779,7 @@ export function TemplateStoryEditor({
                       : 'text-white/60 hover:text-white'
                   }`}
                 >
-                  After ("Today" — {aiStory.compare?.now?.year || 'Today'})
+                  After ("Today", {aiStory.compare?.now?.year || 'Today'})
                 </button>
               </div>
             )}
@@ -2020,7 +2020,7 @@ export function TemplateStoryEditor({
                         Send newsletter to all active subscribers
                       </span>
                       <p className="text-[11px] text-white/60 mt-0.5 leading-snug">
-                        Dispatches the <em>"Drum roll, please: {aiStory.title} is live"</em> email newsletter to all subscribers.
+                        Sends the <em>"Drum roll, please: {aiStory.title} is live"</em> email newsletter to all subscribers.
                       </p>
                     </div>
                   </label>
@@ -2036,7 +2036,7 @@ export function TemplateStoryEditor({
                           Automated requester notification enabled
                         </span>
                         <p className="text-[11px] text-white/70 mt-0.5">
-                          Automatically dispatches the <em>"You asked. We drummed it up."</em> email with the live story link to <strong>{effectiveRequesterEmail}</strong>.
+                          Automatically sends the <em>"You asked. We drummed it up."</em> email with the live story link to <strong>{effectiveRequesterEmail}</strong>.
                         </p>
                       </div>
                     </div>

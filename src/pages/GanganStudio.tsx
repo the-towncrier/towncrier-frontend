@@ -7,6 +7,7 @@ import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { SEOHead } from '../components/SEOHead';
 import { Gangan } from '../components/mascot/Gangan';
+import { userMessage } from '../lib/api';
 import { generateStory, GenerationProgress } from '../services/storyGenerator';
 import { addCustomStory, saveCustomScript, updateStoryStatus, deleteCustomStory } from '../data/stories';
 import {
@@ -132,6 +133,12 @@ export function GanganStudio() {
   }, [showResultModal, generatedResult, previewStory]);
   const [isPublished, setIsPublished] = useState(false);
   const [shareSlug, setShareSlug] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
   const [deleteSlug, setDeleteSlug] = useState<string | null>(null);
   const [topicWarning, setTopicWarning] = useState<{ reason: string; suggestions?: string[] } | null>(null);
 
@@ -215,8 +222,8 @@ export function GanganStudio() {
     setProgress({
       step: 1,
       totalSteps: 5,
-      label: 'Connecting to historical records & archives...',
-      ganganLine: 'Consulting global & African historical archives…',
+      label: 'Researching your topic…',
+      ganganLine: 'Digging through the history books…',
     });
     setGeneratedResult(null);
     setIsPublished(false);
@@ -274,13 +281,11 @@ export function GanganStudio() {
         addTokens(1); // refund token
       }
       setTopicWarning({
-        reason: e?.message || 'Towncrier is a living archive for real historical and cultural stories. Please enter a documented historical moment or figure.',
-        suggestions: e?.suggestions || [
-          "Funmilayo Ransome-Kuti & The Abeokuta Revolt",
-          "The Aba Women's War of 1929",
-          "FESTAC '77: Global Black Arts Festival",
-          "The 1973 Currency Switch to Naira",
-        ],
+        reason: e?.suggestions
+          ? e.message
+          : userMessage(e, "We couldn't finish your story this time. You haven't been charged a token. Please try again."),
+        // Only a rejected topic gets alternatives; other failures aren't the topic's fault.
+        suggestions: e?.suggestions,
       });
     } finally {
       setIsGenerating(false);
@@ -290,7 +295,10 @@ export function GanganStudio() {
 
   const handlePublishToggle = async (slug: string, currentStatus: 'draft' | 'published') => {
     const nextStatus = currentStatus === 'published' ? 'draft' : 'published';
-    await setUserStoryStatusInDb(slug, nextStatus);
+    if (!(await setUserStoryStatusInDb(slug, nextStatus))) {
+      setNotice(nextStatus === 'published' ? "We couldn't publish your story. Please try again." : "We couldn't unpublish your story. Please try again.");
+      return;
+    }
     updateStoryStatus(slug, nextStatus === 'published' ? 'published' : 'in-research');
     if (generatedResult && generatedResult.story.slug === slug) {
       setIsPublished(nextStatus === 'published');
@@ -306,7 +314,11 @@ export function GanganStudio() {
 
   const handleDelete = async (slug: string) => {
     deleteCustomStory(slug);
-    await deleteUserStoryFromDb(slug);
+    if (!(await deleteUserStoryFromDb(slug))) {
+      setDeleteSlug(null);
+      setNotice("We couldn't delete your story. Please try again.");
+      return;
+    }
     if (generatedResult?.story.slug === slug) setGeneratedResult(null);
     setDeleteSlug(null);
     await refreshStories();
@@ -316,8 +328,9 @@ export function GanganStudio() {
     const url = `${window.location.origin}/story/${slug}`;
     try {
       await navigator.clipboard.writeText(url);
+      setNotice('Link copied.');
     } catch {
-      /* clipboard write */
+      setNotice("We couldn't copy the link. You can copy it from your browser's address bar after opening the story.");
     }
     setShareSlug(null);
   };
@@ -356,9 +369,14 @@ export function GanganStudio() {
 
   return (
     <div className="min-h-screen w-full bg-ink flex flex-col justify-between selection:bg-crier selection:text-white">
+      {notice && (
+        <div role="status" aria-live="polite" className="fixed bottom-6 left-1/2 z-[9999] -translate-x-1/2 rounded-full bg-white px-5 py-2.5 text-sm font-medium text-ink shadow-2xl">
+          {notice}
+        </div>
+      )}
       <SEOHead
         title="Gangan AI Studio · Turn History into Cinema"
-        description="Name any African historical event, legend, figure, or forgotten moment. Gangan will research and synthesize an authentic, interactive story with documentary chapters and soundscapes."
+        description="Name any African historical event, legend, figure, or forgotten moment. Gangan will research it and write an interactive story with chapters, pictures and sound."
       />
       {/* Universal Site Header */}
       <SiteHeader />
@@ -397,7 +415,7 @@ export function GanganStudio() {
                       ? 'bg-crier text-white rotate-45'
                       : 'bg-canvas text-stone hover:bg-hair hover:text-ink'
                   }`}
-                  title="Narrative customization settings"
+                  title="Story options"
                 >
                   <PlusIcon className="h-5 w-5" />
                 </button>
@@ -423,7 +441,7 @@ export function GanganStudio() {
                   onClick={() => startGeneration(topic)}
                   disabled={isGenerating || !topic.trim()}
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-crier text-white font-bold hover:bg-crierdeep transition-all active:scale-95 disabled:opacity-40 disabled:hover:scale-100"
-                  title="Craft Story (1 Token)"
+                  title="Make story (1 token)"
                 >
                   {isGenerating ? (
                     <span className="h-4 w-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
@@ -463,7 +481,7 @@ export function GanganStudio() {
                         {topicWarning.suggestions && topicWarning.suggestions.length > 0 && (
                           <div className="mt-3">
                             <p className="text-[11px] font-mono uppercase tracking-wider text-stone mb-2">
-                              Try one of these archival stories instead:
+                              Or try one of these:
                             </p>
                             <div className="flex flex-wrap gap-1.5 sm:gap-2">
                               {topicWarning.suggestions.map((sug) => (
@@ -599,7 +617,7 @@ export function GanganStudio() {
                 Story Library
               </h2>
               <p className="text-xs text-stone mt-0.5">
-                Explore community-crafted historical adventures, read drafts, or manage your creations.
+                Read stories from the community, or manage your own drafts and published stories.
               </p>
             </div>
 
@@ -668,13 +686,13 @@ export function GanganStudio() {
                   </div>
                   <h3 className="font-tight text-lg font-bold text-ink">The archive is waiting</h3>
                   <p className="mt-2 text-sm text-stone max-w-xs leading-relaxed">
-                    No community stories yet. Be the first to craft one with Gangan AI and publish it for the world to read.
+                    No community stories yet. Make one with Gangan and publish it for everyone to read.
                   </p>
                   <button
                     onClick={() => document.querySelector<HTMLInputElement>('input[type="text"]')?.focus()}
                     className="mt-6 inline-flex items-center gap-2 rounded-full bg-crier px-5 py-2.5 text-xs font-bold text-white hover:bg-crierdeep transition-all"
                   >
-                    <SparklesIcon className="h-3.5 w-3.5" /> Craft the first story
+                    <SparklesIcon className="h-3.5 w-3.5" /> Make the first story
                   </button>
                 </div>
               ) : (
@@ -746,7 +764,7 @@ export function GanganStudio() {
                   </div>
                   <h3 className="font-tight text-lg font-bold text-ink">Your drafts folder is empty</h3>
                   <p className="mt-2 text-sm text-stone max-w-xs leading-relaxed">
-                    Type any African historical topic above. Gangan will craft it into an interactive story and save it here automatically.
+                    Type any African historical topic above. Gangan will turn it into an interactive story and save it here.
                   </p>
                   <button
                     onClick={() => document.querySelector<HTMLInputElement>('input[type="text"]')?.focus()}
@@ -798,10 +816,10 @@ export function GanganStudio() {
                 <Gangan size={72} mood="excited" talking={true} label="Gangan writing" />
               </div>
               <h3 className="font-tight text-xl font-bold text-ink">
-                {progress?.label || 'Connecting to historical records & archives...'}
+                {progress?.label || 'Researching your topic…'}
               </h3>
               <p className="mt-1 text-xs text-stone font-mono">
-                {progress?.ganganLine || 'Consulting global & African historical archives…'}
+                {progress?.ganganLine || 'Digging through the history books…'}
               </p>
 
               {/* Progress bar */}
@@ -946,7 +964,7 @@ export function GanganStudio() {
                 <Trash2Icon className="h-5 w-5 text-rose-600" />
               </div>
               <h3 className="font-tight text-lg font-bold text-ink text-center">Delete this story?</h3>
-              <p className="mt-1.5 text-xs text-stone text-center leading-relaxed">This action cannot be undone. The story and all its data will be permanently removed.</p>
+              <p className="mt-1.5 text-xs text-stone text-center leading-relaxed">This can't be undone. The story will be removed for good.</p>
               <div className="mt-6 flex gap-3">
                 <button
                   onClick={() => setDeleteSlug(null)}

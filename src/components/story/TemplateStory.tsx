@@ -220,7 +220,7 @@ export function TemplateStory({ story, plan }: TemplateStoryProps) {
       <div className="flex min-h-screen w-full flex-col items-center justify-center bg-[#0a0d16] text-white">
         <Gangan size={80} mood="excited" talking />
         <p className="mt-4 font-mono text-xs uppercase tracking-widest text-criersoft">
-          Directing layout & scene architecture…
+          Setting up your story…
         </p>
       </div>
     );

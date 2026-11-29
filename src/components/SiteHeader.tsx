@@ -204,7 +204,7 @@ export function SiteHeader() {
                       )}
                     </div>
                     <p className="mt-1.5 text-[10px] text-stone leading-tight">
-                      Use 1 token to craft a new interactive story with AI or unlock community stories.
+                      Each new story you create in the Studio, or community story you unlock, uses 1 token.
                     </p>
                   </div>
 
@@ -378,7 +378,7 @@ export function SiteHeader() {
               Bring a friend, get a token
             </h3>
             <p className="mt-2 text-xs sm:text-sm text-stone text-center leading-relaxed max-w-sm mx-auto">
-              Share your link. When a friend joins with your link, they receive <strong>2 starter tokens</strong> and you instantly get <strong>1 free token</strong> added to your balance.
+              Share your link. When a friend joins with your link, they get <strong>2 free tokens</strong> and you get <strong>1 free token</strong> added to your balance.
             </p>
 
             {user ? (

@@ -525,7 +525,7 @@ export async function createAssembledAiStory(params: {
       title: `${title} Oral Dispatch`,
       length: '1:45',
       seconds: 105,
-      note: 'Narrated with device speech synthesis',
+      note: 'Read aloud by your device',
       transcript: mediaTranscript,
       layers: ['Wind', 'Drums', 'Crowd', 'Voices'],
     },

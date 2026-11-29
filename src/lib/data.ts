@@ -1,4 +1,4 @@
-import { ApiError, apiRequest } from './api';
+import { ApiError, apiRequest, userMessage } from './api';
 
 export type AdminRole = 'super_admin' | 'admin';
 
@@ -45,7 +45,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 const json = (value: unknown) => JSON.stringify(value);
 const segment = (value: string) => encodeURIComponent(value);
-const errorMessage = (e: unknown, fallback: string) => (e instanceof Error && e.message) || fallback;
+const errorMessage = userMessage;
 
 function getLocal<T>(key: string): T[] {
   try {

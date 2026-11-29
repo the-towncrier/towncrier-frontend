@@ -72,7 +72,7 @@ export function EndingQuizPrompt({ story }: TemplateProps) {
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-white/80 p-4 text-sm text-ink">
                   <p className="font-medium">
                     <strong className={picked === q.answer ? 'text-emerald-700' : 'text-crier'}>
-                      {picked === q.answer ? 'Spot on! ' : 'Not quite — '}
+                      {picked === q.answer ? 'Spot on! ' : 'Not quite. '}
                     </strong>
                     {q.why}
                   </p>
