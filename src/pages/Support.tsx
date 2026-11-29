@@ -7,7 +7,6 @@ import { TowncrierMark } from '../components/brand/TowncrierLogo';
 import { donationTiers, fundingAllocation, productionFacts } from '../data/funding';
 import { addDonation } from '../lib/data';
 import { openPaystackModal } from '../lib/paystack';
-import { sendDonationThankYouEmail } from '../lib/email';
 import { useAuth } from '../contexts/AuthContext';
 import { SEOHead } from '../components/SEOHead';
 
@@ -65,21 +64,15 @@ export function Support() {
       onSuccess: async (transaction) => {
         const paymentRef = transaction.reference;
         try {
-          await addDonation({
+          const saved = await addDonation({
             email: isAnonymous ? '' : email.trim(),
             is_anonymous: isAnonymous,
             amount: value,
             frequency: freq,
             payment_ref: paymentRef,
           });
-
-          if (!isAnonymous && email.trim()) {
-            sendDonationThankYouEmail({
-              email: email.trim(),
-              name: email.split('@')[0],
-              amount: value,
-              paymentRef,
-            }).catch((err) => console.warn('Donation thank you email failed:', err));
+          if (!saved.success) {
+            setError(`Your payment went through (ref ${paymentRef}) but we could not record it. Please contact us with that reference.`);
           }
 
           setDonationReceipt({

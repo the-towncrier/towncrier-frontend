@@ -68,9 +68,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               </button>
               <a
                 href="/admin/login"
-                onClick={() => {
-                  localStorage.removeItem('towncrier_admin_session');
-                }}
                 className="rounded-full bg-white/10 hover:bg-white/20 px-5 py-2.5 text-xs font-semibold text-white transition-all"
               >
                 Sign In to Admin

@@ -11,10 +11,11 @@ export interface PaystackPaymentOptions {
 }
 
 export function openPaystackModal(options: PaystackPaymentOptions) {
-  const publicKey =
-    (import.meta as any).env?.VITE_PAYSTACK_PUBLIC_KEY ||
-    (import.meta as any).env?.VITE_PAYSTACK_TEST_KEY ||
-    '';
+  const publicKey = (import.meta as any).env?.VITE_PAYSTACK_PUBLIC_KEY || '';
+  if (!publicKey) {
+    paymentUnavailable(options, new Error('VITE_PAYSTACK_PUBLIC_KEY is not configured'));
+    return;
+  }
 
   const ref =
     options.reference ||
@@ -57,10 +58,12 @@ export function openPaystackModal(options: PaystackPaymentOptions) {
       },
     });
   } catch (err) {
-    console.error('Paystack Pop launch error:', err);
-    // Fallback simulation for offline/test environments
-    setTimeout(() => {
-      options.onSuccess({ reference: ref, status: 'success' });
-    }, 1000);
+    paymentUnavailable(options, err);
   }
+}
+
+function paymentUnavailable(options: PaystackPaymentOptions, err: unknown) {
+  console.error('Paystack could not start:', err);
+  window.alert('Payments are unavailable right now. You have not been charged.');
+  options.onCancel?.();
 }

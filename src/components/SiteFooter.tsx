@@ -17,16 +17,8 @@ export function SiteFooter() {
       return;
     }
     setState('loading');
-    try {
-      await addSubscriber(email);
-      try {
-        const { sendWelcomeEmail } = await import('../lib/email');
-        await sendWelcomeEmail({ email });
-      } catch {}
-      setState('done');
-    } catch {
-      setState('done'); // still gracefully show subscribed
-    }
+    const { success } = await addSubscriber(email);
+    setState(success ? 'done' : 'error');
   };
 
   return (

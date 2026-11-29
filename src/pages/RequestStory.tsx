@@ -12,7 +12,6 @@ import { REQUEST_MIN_FEE, requestPrompts, requestTypes } from '../data/requests'
 import { StoryRequest } from '../types/story';
 import { addStoryRequest, getStoryRequests } from '../lib/data';
 import { useAuth } from '../contexts/AuthContext';
-import { sendStoryRequestConfirmationEmail } from '../lib/email';
 import { SEOHead } from '../components/SEOHead';
 
 type State = 'idle' | 'sending' | 'pay' | 'sent';
@@ -120,28 +119,17 @@ export function RequestStory({ paymentOutcome = 'success' }: RequestStoryProps) 
 
     const targetEmail = email.trim() || user?.email || '';
 
-    try {
-      await addStoryRequest({
-        topic: text.trim(),
-        why: why.trim(),
-        category: type,
-        email: targetEmail,
-        votes: 1,
-        fee_amount: amount,
-        payment_ref: ref,
-      });
-
-      if (targetEmail) {
-        sendStoryRequestConfirmationEmail({
-          email: targetEmail,
-          name: user?.name || targetEmail.split('@')[0],
-          requestText: text.trim(),
-          category: type,
-          requestId: id.toUpperCase().slice(-6),
-        }).catch((err) => console.warn('Failed to send story request confirmation:', err));
-      }
-    } catch (e) {
-      console.error('Failed to save story request:', e);
+    const saved = await addStoryRequest({
+      topic: text.trim(),
+      why: why.trim(),
+      category: type,
+      email: targetEmail,
+      votes: 1,
+      fee_amount: amount,
+      payment_ref: ref,
+    });
+    if (!saved.success) {
+      setError(`Your payment went through (ref ${ref}) but we could not save the request. Please contact us with that reference.`);
     }
   };
 

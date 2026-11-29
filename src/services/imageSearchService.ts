@@ -8,7 +8,7 @@
  * Tier 4: Dynamic Archival Plate SVG Synthesizer (Topic/Era/Caption-stamped archival plate when offline or zero API hits)
  */
 
-import { apiUrl } from '../lib/api';
+import { apiRequest } from '../lib/api';
 import {
   fetchWikipediaPageMediaWithCaptions,
   searchWikimediaHistoricalMultiple,
@@ -224,22 +224,21 @@ export async function searchUnsplashPhotos(query: string, maxResults = 4): Promi
   if (!cleanQuery) return [];
 
   try {
-    const proxyRes = await fetch(apiUrl(`/api/stories/images/?query=${encodeURIComponent(cleanQuery)}&max_results=${maxResults}`), {
-      signal: AbortSignal.timeout(4500),
-    });
-    if (proxyRes.ok) {
-      const data = await proxyRes.json();
-      if (data?.results && Array.isArray(data.results)) {
-        return data.results.map((item: any) => ({
-          url: item.urls?.regular || item.urls?.full,
-          caption:
-            cleanCaption(item.alt_description || item.description) ||
-            `Documentary photograph illustrating ${cleanQuery}`,
-          source: 'unsplash',
-        }));
-      }
+    const data = await apiRequest<{ results?: any[] }>(
+      `/api/stories/images/?query=${encodeURIComponent(cleanQuery)}&max_results=${maxResults}`,
+      { signal: AbortSignal.timeout(4500) }
+    );
+    if (Array.isArray(data?.results)) {
+      return data.results.map((item: any) => ({
+        url: item.urls?.regular || item.urls?.full,
+        caption:
+          cleanCaption(item.alt_description || item.description) || `Documentary photograph illustrating ${cleanQuery}`,
+        source: 'unsplash',
+      }));
     }
-  } catch {}
+  } catch (e) {
+    console.error('Image search failed:', e);
+  }
 
   return [];
 }

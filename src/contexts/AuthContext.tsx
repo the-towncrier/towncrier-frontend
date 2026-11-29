@@ -2,8 +2,8 @@ import { createContext, useContext, useEffect, useState, ReactNode } from 'react
 import { EyeIcon, EyeOffIcon, XIcon } from 'lucide-react';
 import * as neonAuth from '../lib/neonAuth';
 import { TowncrierMark } from '../components/brand/TowncrierLogo';
-import { sendWelcomeEmail, sendVerificationCodeEmail } from '../lib/email';
-import { recordReferral, syncUserProfileToDb, addSubscriber } from '../lib/data';
+import { apiRequest } from '../lib/api';
+import { syncUserProfileToDb, addSubscriber } from '../lib/data';
 
 export interface UserProfile {
   id: string;
@@ -12,6 +12,10 @@ export interface UserProfile {
   avatar_url?: string;
   created_at?: string;
 }
+
+export type AdminRole = 'admin' | 'super_admin';
+
+const REFERRAL_CODE_KEY = 'towncrier_referral_code';
 
 function toUserProfile(u: neonAuth.AuthUser): UserProfile {
   return {
@@ -23,12 +27,17 @@ function toUserProfile(u: neonAuth.AuthUser): UserProfile {
   };
 }
 
+type SignUpResult = { error: Error | null; needsVerification?: boolean };
+
 interface AuthContextType {
   user: UserProfile | null;
+  adminRole: AdminRole | null;
   loading: boolean;
   signInWithGoogle: () => Promise<void>;
-  signInWithEmail: (email: string, pass: string) => Promise<{ error: any }>;
-  signUpWithEmail: (email: string, pass: string, name: string) => Promise<{ error: any }>;
+  signInWithEmail: (email: string, pass: string) => Promise<SignUpResult>;
+  signUpWithEmail: (email: string, pass: string, name: string) => Promise<SignUpResult>;
+  verifyEmail: (email: string, code: string) => Promise<{ error: Error | null }>;
+  resendVerification: (email: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   openAuthModal: (mode?: 'signin' | 'signup') => void;
   closeAuthModal: () => void;
@@ -37,177 +46,122 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
-const LOCAL_USER_KEY = 'towncrier_local_user';
+
+function asError(e: unknown, fallback: string): Error {
+  return e instanceof Error ? e : new Error(fallback);
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<UserProfile | null>(() => {
-    try {
-      const local = localStorage.getItem(LOCAL_USER_KEY);
-      return local ? JSON.parse(local) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [adminRole, setAdminRole] = useState<AdminRole | null>(null);
   const [loading, setLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup'>('signin');
 
-  // A signed-in session: cache the user, sync the profile and send the first-time welcome email
-  const applySignedInUser = (profile: UserProfile) => {
-    setUser(profile);
-    localStorage.setItem(LOCAL_USER_KEY, JSON.stringify(profile));
-
-    syncUserProfileToDb({
-      id: profile.id,
-      email: profile.email,
-      name: profile.name,
-      avatar_url: profile.avatar_url,
-      referral_code: profile.id.replace(/-/g, '').slice(0, 8).toUpperCase(),
-      referred_by: localStorage.getItem('towncrier_referral_code') || null,
-    }).catch((err) => console.warn('User sync error:', err));
-
-    if (profile.email) {
-      const welcomeKey = `tc_welcome_sent_${profile.email}`;
-      if (!localStorage.getItem(welcomeKey)) {
-        const isBrandNew = profile.created_at
-          ? Date.now() - new Date(profile.created_at).getTime() < 15 * 60 * 1000
-          : false;
-        if (isBrandNew) {
-          localStorage.setItem(welcomeKey, 'true');
-          sendWelcomeEmail({ email: profile.email, name: profile.name }).catch((err) =>
-            console.warn('Welcome email dispatch error:', err)
-          );
-        }
-      }
+  // The server creates the profile, credits any referral and sends the welcome email on first sync.
+  // The user is exposed only after the profile exists, so token and story loads never race its creation.
+  const applySignedInUser = async (profile: UserProfile) => {
+    try {
+      await syncUserProfileToDb({
+        id: profile.id,
+        name: profile.name,
+        avatar_url: profile.avatar_url,
+        referred_by: localStorage.getItem(REFERRAL_CODE_KEY) || null,
+      });
+      const me = await apiRequest<{ admin_role: AdminRole | null }>('/api/me/');
+      setAdminRole(me.admin_role);
+    } catch (err) {
+      console.error('Signed-in setup failed:', err);
+    } finally {
+      setUser(profile);
     }
   };
 
-  // Load the Neon Auth session, or fall back to the locally cached user
   useEffect(() => {
-    async function initAuth() {
-      try {
-        const sessionUser = await neonAuth.getSessionUser();
-        if (sessionUser) {
-          applySignedInUser(toUserProfile(sessionUser));
-        } else {
-          // Preserve the local cached user when there is no live session
-          const local = localStorage.getItem(LOCAL_USER_KEY);
-          if (local) {
-            setUser(JSON.parse(local));
-          }
-        }
-      } catch (e) {
-        console.warn('Auth init check:', e);
-        const local = localStorage.getItem(LOCAL_USER_KEY);
-        if (local) setUser(JSON.parse(local));
-      } finally {
-        setLoading(false);
-      }
-    }
+    localStorage.removeItem('towncrier_local_user');
 
-
-    // Check referral query param
     try {
-      const urlParams = new URLSearchParams(window.location.search);
-      const refCode = urlParams.get('ref');
-      if (refCode) {
-        localStorage.setItem('towncrier_referral_code', refCode.trim().toUpperCase());
-        const hasSession = localStorage.getItem(LOCAL_USER_KEY);
-        if (!hasSession) {
-          setTimeout(() => openAuthModal('signup'), 600);
-        }
-      }
+      const refCode = new URLSearchParams(window.location.search).get('ref');
+      if (refCode) localStorage.setItem(REFERRAL_CODE_KEY, refCode.trim().toUpperCase());
     } catch {}
 
-    initAuth();
+    neonAuth
+      .getSessionUser()
+      .then(async (sessionUser) => {
+        if (sessionUser) {
+          await applySignedInUser(toUserProfile(sessionUser));
+        } else if (localStorage.getItem(REFERRAL_CODE_KEY)) {
+          setTimeout(() => openAuthModal('signup'), 600);
+        }
+      })
+      .catch((e) => console.error('Auth session check failed:', e))
+      .finally(() => setLoading(false));
   }, []);
 
   const signInWithGoogle = async () => {
-    try {
-      const origin = typeof window !== 'undefined' && window.location.origin && !window.location.origin.includes('localhost')
-        ? 'https://thetowncrier.fyi'
-        : window.location.origin;
-      const targetPath = window.location.pathname.startsWith('/studio')
-        ? '/studio'
-        : window.location.pathname === '/'
-        ? ''
-        : window.location.pathname;
-      await neonAuth.signInWithGoogle(`${origin}${targetPath}`);
-    } catch {
-      const mockUser: UserProfile = {
-        id: `usr_${Date.now()}`,
-        email: 'google.user@towncrier.ng',
-        name: 'Towncrier Author',
-        avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      };
-      setUser(mockUser);
-      localStorage.setItem(LOCAL_USER_KEY, JSON.stringify(mockUser));
-      closeAuthModal();
-    }
+    const targetPath = window.location.pathname.startsWith('/studio')
+      ? '/studio'
+      : window.location.pathname === '/'
+      ? ''
+      : window.location.pathname;
+    await neonAuth.signInWithGoogle(`${window.location.origin}${targetPath}`);
   };
 
-  const signInWithEmail = async (email: string, pass: string) => {
+  const signInWithEmail = async (email: string, pass: string): Promise<SignUpResult> => {
     try {
       const signedIn = await neonAuth.signInWithPassword(email, pass);
-      applySignedInUser(toUserProfile(signedIn));
+      await applySignedInUser(toUserProfile(signedIn));
       closeAuthModal();
       return { error: null };
-    } catch {
-      // Fallback: sign in locally when the auth service rejects or is unreachable
-      const profile: UserProfile = {
-        id: `usr_${Math.abs(email.split('').reduce((a, b) => (a << 5) - a + b.charCodeAt(0), 0))}`,
-        email,
-        name: email.split('@')[0],
-        avatar_url: `https://api.dicebear.com/7.x/bottts/svg?seed=${email}`,
-      };
-      setUser(profile);
-      localStorage.setItem(LOCAL_USER_KEY, JSON.stringify(profile));
-      closeAuthModal();
-      return { error: null };
+    } catch (e) {
+      // Neon Auth refuses unverified accounts and emails them a fresh code.
+      if (e instanceof neonAuth.AuthError && e.code === 'EMAIL_NOT_VERIFIED') {
+        return { error: null, needsVerification: true };
+      }
+      return { error: asError(e, 'Sign in failed.') };
     }
   };
 
-  const signUpWithEmail = async (email: string, pass: string, name: string) => {
+  const signUpWithEmail = async (email: string, pass: string, name: string): Promise<SignUpResult> => {
     try {
-      const signedUp = await neonAuth.signUpWithPassword(
+      await neonAuth.signUpWithPassword(
         email,
         pass,
         name || email.split('@')[0],
         `https://api.dicebear.com/7.x/bottts/svg?seed=${email}`
       );
-      // Send welcome email on successful registration
-      if (email) {
-        const welcomeKey = `tc_welcome_sent_${email}`;
-        if (!localStorage.getItem(welcomeKey)) {
-          localStorage.setItem(welcomeKey, 'true');
-          sendWelcomeEmail({ email, name: name || email.split('@')[0] }).catch((err) =>
-            console.warn('Welcome email error:', err)
-          );
-        }
-      }
-      applySignedInUser(toUserProfile(signedUp));
-      closeAuthModal();
+      return { error: null, needsVerification: true };
+    } catch (e) {
+      return { error: asError(e, 'Sign up failed.') };
+    }
+  };
+
+  const verifyEmail = async (email: string, code: string) => {
+    try {
+      const verified = await neonAuth.verifyEmailOtp(email, code);
+      await applySignedInUser(toUserProfile(verified));
       return { error: null };
-    } catch {
-      const profile: UserProfile = {
-        id: `usr_${Date.now()}`,
-        email,
-        name: name || email.split('@')[0],
-        avatar_url: `https://api.dicebear.com/7.x/bottts/svg?seed=${email}`,
-      };
-      setUser(profile);
-      localStorage.setItem(LOCAL_USER_KEY, JSON.stringify(profile));
-      closeAuthModal();
+    } catch (e) {
+      return { error: asError(e, 'Verification failed.') };
+    }
+  };
+
+  const resendVerification = async (email: string) => {
+    try {
+      await neonAuth.sendVerificationOtp(email);
       return { error: null };
+    } catch (e) {
+      return { error: asError(e, 'Could not send a new code.') };
     }
   };
 
   const signOut = async () => {
     try {
       await neonAuth.signOut();
-    } catch {}
-    setUser(null);
-    localStorage.removeItem(LOCAL_USER_KEY);
+    } finally {
+      setUser(null);
+      setAdminRole(null);
+    }
   };
 
   const openAuthModal = (mode: 'signin' | 'signup' = 'signin') => {
@@ -221,10 +175,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
+        adminRole,
         loading,
         signInWithGoogle,
         signInWithEmail,
         signUpWithEmail,
+        verifyEmail,
+        resendVerification,
         signOut,
         openAuthModal,
         closeAuthModal,
@@ -240,6 +197,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           onGoogle={signInWithGoogle}
           onEmailSignIn={signInWithEmail}
           onEmailSignUp={signUpWithEmail}
+          onVerify={verifyEmail}
+          onResend={resendVerification}
         />
       )}
     </AuthContext.Provider>
@@ -296,19 +255,23 @@ function PasswordField({
   );
 }
 
-// ─── Auth Modal with Resend 6-Digit OTP Verification ───────────────────────────
+// ─── Auth Modal with Neon Auth email-code verification ─────────────────────────
 function AuthModal({
   mode: initialMode,
   onClose,
   onGoogle,
   onEmailSignIn,
   onEmailSignUp,
+  onVerify,
+  onResend,
 }: {
   mode: 'signin' | 'signup';
   onClose: () => void;
   onGoogle: () => void;
-  onEmailSignIn: (email: string, pass: string) => Promise<{ error: any }>;
-  onEmailSignUp: (email: string, pass: string, name: string) => Promise<{ error: any }>;
+  onEmailSignIn: (email: string, pass: string) => Promise<SignUpResult>;
+  onEmailSignUp: (email: string, pass: string, name: string) => Promise<SignUpResult>;
+  onVerify: (email: string, code: string) => Promise<{ error: Error | null }>;
+  onResend: (email: string) => Promise<{ error: Error | null }>;
 }) {
   const [mode, setMode] = useState<'signin' | 'signup' | 'forgot' | 'verify_otp'>(initialMode);
   const [email, setEmail] = useState('');
@@ -316,20 +279,14 @@ function AuthModal({
   const [name, setName] = useState('');
   const [referralCode, setReferralCode] = useState(() => {
     try {
-      return localStorage.getItem('towncrier_referral_code') || '';
+      return localStorage.getItem(REFERRAL_CODE_KEY) || '';
     } catch {
       return '';
     }
   });
 
   const [otpCode, setOtpCode] = useState('');
-  const [pendingOtp, setPendingOtp] = useState<{
-    code: string;
-    email: string;
-    password: string;
-    name: string;
-    referralCode?: string;
-  } | null>(null);
+  const [pendingOtp, setPendingOtp] = useState<{ email: string } | null>(null);
 
   const [rememberMe, setRememberMe] = useState(true);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -339,22 +296,6 @@ function AuthModal({
   const [successMsg, setSuccessMsg] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
   const [forgotCooldown, setForgotCooldown] = useState(0);
-  const [failedAttempts, setFailedAttempts] = useState(() => {
-    try {
-      const stored = sessionStorage.getItem('tc_login_attempts');
-      return stored ? parseInt(stored, 10) : 0;
-    } catch {
-      return 0;
-    }
-  });
-  const [lockoutUntil, setLockoutUntil] = useState(() => {
-    try {
-      const stored = sessionStorage.getItem('tc_lockout_until');
-      return stored ? parseInt(stored, 10) : 0;
-    } catch {
-      return 0;
-    }
-  });
 
   useEffect(() => {
     if (resendCooldown > 0) {
@@ -374,6 +315,13 @@ function AuthModal({
     setMode(m);
     setErrorMsg('');
     setSuccessMsg('');
+  };
+
+  const startVerification = (forEmail: string) => {
+    setPendingOtp({ email: forEmail });
+    setOtpCode('');
+    setResendCooldown(30);
+    switchMode('verify_otp');
   };
 
   const handleForgotPassword = async (e: React.FormEvent) => {
@@ -404,26 +352,14 @@ function AuthModal({
     if (!pendingOtp?.email || resendCooldown > 0) return;
     setLoading(true);
     setErrorMsg('');
-    const newCode = Math.floor(100000 + Math.random() * 900000).toString();
-    setPendingOtp((prev) => (prev ? { ...prev, code: newCode } : null));
-
-    try {
-      const res = await sendVerificationCodeEmail({
-        email: pendingOtp.email,
-        name: pendingOtp.name,
-        code: newCode,
-      });
-      if (!res.success && res.error) {
-        setErrorMsg(res.error);
-      } else {
-        setSuccessMsg('New 6-digit verification code dispatched to your inbox.');
-        setResendCooldown(30);
-      }
-    } catch (e: any) {
-      setErrorMsg(e?.message || 'Error dispatching code');
-    } finally {
-      setLoading(false);
+    const { error } = await onResend(pendingOtp.email);
+    if (error) {
+      setErrorMsg(error.message);
+    } else {
+      setSuccessMsg('New 6-digit verification code dispatched to your inbox.');
+      setResendCooldown(30);
     }
+    setLoading(false);
   };
 
   const handleVerifyOtpSubmit = async (e: React.FormEvent) => {
@@ -437,44 +373,19 @@ function AuthModal({
       setErrorMsg('Please enter the full 6-digit confirmation code.');
       return;
     }
-    if (cleanCode !== pendingOtp.code) {
-      setErrorMsg('Invalid verification code. Please check your email and try again.');
-      return;
-    }
 
     setLoading(true);
     setErrorMsg('');
-
-    try {
-      // Complete account creation
-      const { error } = await onEmailSignUp(pendingOtp.email, pendingOtp.password, pendingOtp.name);
-      if (error) {
-        setErrorMsg(error.message || 'Account creation error. Please try again.');
-        setLoading(false);
-        return;
-      }
-
-      // Record referral if provided
-      const finalRef = pendingOtp.referralCode || referralCode;
-      if (finalRef && finalRef.trim()) {
-        recordReferral(finalRef.trim(), pendingOtp.email).catch((err) =>
-          console.warn('Referral logging warning:', err)
-        );
-      }
-
-      // If marketing consent was granted, subscribe to newsletter
-      if (marketingConsent && pendingOtp.email) {
-        addSubscriber(pendingOtp.email).catch((err) =>
-          console.warn('Marketing subscriber sync error:', err)
-        );
-      }
-
-      onClose();
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Verification failed');
-    } finally {
-      setLoading(false);
+    const { error } = await onVerify(pendingOtp.email, cleanCode);
+    setLoading(false);
+    if (error) {
+      setErrorMsg(error.message || 'Invalid verification code. Please check your email and try again.');
+      return;
     }
+    if (marketingConsent) {
+      addSubscriber(pendingOtp.email).catch((err) => console.error('Newsletter signup failed:', err));
+    }
+    onClose();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -489,15 +400,6 @@ function AuthModal({
       return;
     }
 
-    // Rate-limiting check for signin
-    if (mode === 'signin') {
-      if (lockoutUntil && lockoutUntil > Date.now()) {
-        const remainingSec = Math.ceil((lockoutUntil - Date.now()) / 1000);
-        setErrorMsg(`Too many failed sign-in attempts. Locked for security. Try again in ${remainingSec}s.`);
-        return;
-      }
-    }
-
     setLoading(true);
     setErrorMsg('');
 
@@ -506,65 +408,25 @@ function AuthModal({
     } catch {}
 
     if (mode === 'signup') {
-      // Generate 6-digit OTP and send via Resend
-      const genCode = Math.floor(100000 + Math.random() * 900000).toString();
-      setPendingOtp({
-        code: genCode,
-        email: email.trim(),
-        password: password,
-        name: name.trim(),
-        referralCode: referralCode.trim(),
-      });
-
       try {
-        const sendResult = await sendVerificationCodeEmail({
-          email: email.trim(),
-          name: name.trim() || email.split('@')[0],
-          code: genCode,
-        });
-
-        if (!sendResult.success && sendResult.error) {
-          setErrorMsg(sendResult.error);
-          setLoading(false);
-          return;
-        }
-
-        setResendCooldown(30);
-        switchMode('verify_otp');
-      } catch (err: any) {
-        setErrorMsg(err?.message || 'Failed to dispatch verification email');
-      } finally {
-        setLoading(false);
-      }
-    } else {
-      const { error } = await onEmailSignIn(email.trim(), password);
-      if (error) {
-        const nextAttempts = failedAttempts + 1;
-        setFailedAttempts(nextAttempts);
-        try {
-          sessionStorage.setItem('tc_login_attempts', nextAttempts.toString());
-        } catch {}
-
-        if (nextAttempts >= 5) {
-          const lockTime = Date.now() + 15 * 60 * 1000; // 15 min lockout
-          setLockoutUntil(lockTime);
-          try {
-            sessionStorage.setItem('tc_lockout_until', lockTime.toString());
-          } catch {}
-          setErrorMsg('Too many failed sign-in attempts. For security, your account is locked for 15 minutes.');
-        } else {
-          setErrorMsg(`${error.message || 'Invalid email or password.'} (${5 - nextAttempts} attempts remaining)`);
-        }
-      } else {
-        // Reset failed attempts on success
-        setFailedAttempts(0);
-        setLockoutUntil(0);
-        try {
-          sessionStorage.removeItem('tc_login_attempts');
-          sessionStorage.removeItem('tc_lockout_until');
-        } catch {}
-      }
+        if (referralCode.trim()) localStorage.setItem(REFERRAL_CODE_KEY, referralCode.trim().toUpperCase());
+      } catch {}
+      const { error, needsVerification } = await onEmailSignUp(email.trim(), password, name.trim());
       setLoading(false);
+      if (error) {
+        setErrorMsg(error.message || 'Account creation error. Please try again.');
+      } else if (needsVerification) {
+        startVerification(email.trim());
+      }
+      return;
+    }
+
+    const { error, needsVerification } = await onEmailSignIn(email.trim(), password);
+    setLoading(false);
+    if (error) {
+      setErrorMsg(error.message || 'Invalid email or password.');
+    } else if (needsVerification) {
+      startVerification(email.trim());
     }
   };
 

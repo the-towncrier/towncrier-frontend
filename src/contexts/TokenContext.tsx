@@ -2,8 +2,7 @@ import { createContext, useContext, useState, useEffect, ReactNode } from 'react
 import { CoinsIcon } from 'lucide-react';
 import { openPaystackModal } from '../lib/paystack';
 import { useAuth } from './AuthContext';
-import { getUserTokenBalanceFromDb, saveUserTokenBalanceToDb, checkUserAdminRole } from '../lib/data';
-import { sendTokenPurchaseReceiptEmail } from '../lib/email';
+import { getUserTokenBalanceFromDb, saveUserTokenBalanceToDb } from '../lib/data';
 
 export interface TokenPack {
   id: string;
@@ -35,33 +34,9 @@ const TOKENS_STORAGE_KEY = 'towncrier_user_tokens';
 const DEFAULT_INITIAL_TOKENS = 2; // 2 Free tokens for every new visitor!
 
 export function TokenProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
-  const [isAdminUser, setIsAdminUser] = useState(false);
+  const { user, adminRole } = useAuth();
 
-  // Check if the currently authenticated user's email has admin role
-  useEffect(() => {
-    let cancelled = false;
-    async function verifyAdmin() {
-      if (!user?.email) {
-        if (!cancelled) setIsAdminUser(false);
-        return;
-      }
-      try {
-        const role = await checkUserAdminRole(user.email);
-        if (!cancelled) {
-          setIsAdminUser(Boolean(role));
-        }
-      } catch {
-        if (!cancelled) setIsAdminUser(false);
-      }
-    }
-    verifyAdmin();
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.email]);
-
-  const isUnlimited = isAdminUser;
+  const isUnlimited = adminRole !== null;
 
   const getUserStorageKey = () => (user?.id ? `towncrier_tokens_${user.id}` : TOKENS_STORAGE_KEY);
 
@@ -201,19 +176,10 @@ function TokenPurchaseModal({
         tokens: selectedPack.tokens,
         userId: user.id,
       },
-      onSuccess: (transaction: any) => {
+      onSuccess: () => {
         setIsPaying(false);
         setSuccess(true);
         onPurchased(selectedPack.tokens);
-        if (user?.email) {
-          sendTokenPurchaseReceiptEmail({
-            email: user.email,
-            name: user.name || user.email.split('@')[0],
-            tokenCount: selectedPack.tokens,
-            amount: selectedPack.priceNgn,
-            paymentRef: transaction?.reference,
-          }).catch((err) => console.warn('Token receipt email failed:', err));
-        }
         setTimeout(() => {
           onClose();
         }, 1600);

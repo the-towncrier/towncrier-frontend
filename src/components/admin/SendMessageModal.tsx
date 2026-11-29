@@ -790,6 +790,7 @@ export function SendMessageModal({
       <div className="relative h-44 w-full rounded-xl overflow-hidden border border-white/10 bg-[#0A0D14] shadow-inner flex items-start justify-center">
         <div className="w-[600px] h-[480px] origin-top transform scale-[0.44] pointer-events-none select-none bg-white overflow-hidden shadow-md">
           <iframe
+            sandbox=""
             srcDoc={sampleHtml}
             title={tmpl.name}
             tabIndex={-1}
@@ -1565,6 +1566,7 @@ export function SendMessageModal({
                           </div>
                         </div>
                         <iframe
+                          sandbox=""
                           srcDoc={renderedHtml}
                           title="Desktop Preview"
                           className="w-full flex-1 border-none bg-white"
@@ -1576,6 +1578,7 @@ export function SendMessageModal({
                           <div className="w-14 h-2.5 bg-zinc-900 rounded-full" />
                         </div>
                         <iframe
+                          sandbox=""
                           srcDoc={renderedHtml}
                           title="Mobile Preview"
                           className="w-full flex-1 border-none bg-white"

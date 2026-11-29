@@ -19,7 +19,6 @@ import {
 } from '../lib/data';
 import { Story } from '../types/story';
 import { StoryScript } from '../types/script';
-import { sendAiStudioStoryReadyEmail } from '../lib/email';
 import { useSound } from '../contexts/SoundContext';
 import {
   ArrowRightIcon,
@@ -268,33 +267,7 @@ export function GanganStudio() {
 
       await refreshStories();
 
-      // Extract chapter titles safely whether array of strings or objects, or from script scenes
-      const rawChapters: any[] =
-        Array.isArray(result.story?.chapters) && result.story.chapters.length > 0
-          ? result.story.chapters
-          : result.script?.scenes?.filter((s: any) => s.kind === 'chapter') || [];
-
-      const chapterTitles: string[] = rawChapters
-        .map((c: any) => {
-          if (typeof c === 'string') return c.trim();
-          if (c && typeof c === 'object') return (c.title || c.name || c.kicker || '').trim();
-          return '';
-        })
-        .filter((title: string) => Boolean(title) && title !== 'undefined' && title.toLowerCase() !== 'undefined');
-
-      // Trigger story ready email notification
-      if (user?.email) {
-        sendAiStudioStoryReadyEmail({
-          email: user.email,
-          name: user.name,
-          storyPrompt: promptTopic.trim(),
-          storyTitle: result.story.title,
-          storySlug: result.story.slug,
-          chapters: chapterTitles,
-          tokensLeft: Math.max(0, tokens - 1),
-          storyImageUrl: result.story.image,
-        }).catch((err) => console.warn('Failed to send AI studio email:', err));
-      }
+      // The server emails the author when it saves a new studio story.
     } catch (e: any) {
       console.error('Generation error:', e);
       if (tokenDeducted) {

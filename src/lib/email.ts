@@ -1,5 +1,5 @@
 import { recordOutboxEmail, cleanEmailSnippet } from './data';
-import { apiUrl } from './api';
+import { apiRequest } from './api';
 export interface EmailAttachment {
   filename: string;
   content: string; // base64
@@ -469,114 +469,6 @@ export const REPLY_TEMPLATES: EmailTemplate[] = [
 ];
 
 
-export async function sendVerificationCodeEmail(data: {
-  email: string;
-  name?: string;
-  code: string;
-}): Promise<{ success: boolean; error?: string }> {
-  const html = generateEmailVerificationHtml({
-    recipientName: data.name || data.email.split('@')[0],
-    code: data.code,
-  });
-  return sendEmailWithResend({
-    to: [data.email],
-    subject: `Your Towncrier verification code: ${data.code}`,
-    html,
-    templateId: 'email-verification',
-    templateName: 'Security: Account Verification OTP',
-    kind: 'verification',
-    adminName: 'Automated · Account Verification',
-  });
-}
-
-export async function sendWelcomeEmail(data: { email: string; name?: string }): Promise<{ success: boolean; error?: string }> {
-  const html = generateWelcomeYoureInHtml({
-    recipientName: data.name || data.email.split('@')[0],
-    recipientEmail: data.email,
-  });
-  return sendEmailWithResend({
-    to: [data.email],
-    from: 'Gangan at Towncrier <hello@thetowncrier.fyi>',
-    subject: "Hear ye, hear ye! You're in.",
-    html,
-    templateId: 'welcome-youre-in',
-    templateName: "Welcome: You're In",
-    kind: 'welcome',
-    adminName: 'Automated · Sign Up Welcome',
-  });
-}
-
-export async function sendDonationThankYouEmail(data: {
-  email: string;
-  name?: string;
-  amount: number;
-  paymentRef?: string;
-}): Promise<{ success: boolean; error?: string }> {
-  const html = generateDonationThankYouHtml({
-    recipientName: data.name || data.email.split('@')[0],
-    amountFormatted: data.amount.toLocaleString(),
-  });
-  return sendEmailWithResend({
-    to: [data.email],
-    subject: "You keep the drum beating",
-    html,
-    templateId: 'donation-thank-you',
-    templateName: 'Donation: Keep Drum Beating',
-    kind: 'thank_you',
-    adminName: 'Automated · Support Page',
-  });
-}
-
-export async function sendTokenPurchaseReceiptEmail(data: {
-  email: string;
-  name?: string;
-  tokenCount: number;
-  amount: number;
-  paymentRef?: string;
-}): Promise<{ success: boolean; error?: string }> {
-  const html = generateTokenReceiptHtml({
-    recipientName: data.name || data.email.split('@')[0],
-    tokenCount: data.tokenCount,
-    totalTokens: data.tokenCount + 1,
-    priceFormatted: data.amount.toLocaleString(),
-    receiptNumber: data.paymentRef,
-  });
-  return sendEmailWithResend({
-    to: [data.email],
-    subject: `${data.tokenCount + 1} tokens, loaded (one's on us)`,
-    html,
-    templateId: 'token-receipt',
-    templateName: 'Receipt: Tokens Loaded',
-    kind: 'receipt',
-    adminName: 'Automated · Token Purchase',
-  });
-}
-
-export async function sendStoryRequestConfirmationEmail(data: {
-  email: string;
-  name?: string;
-  requestText: string;
-  category?: string;
-  requestId?: string;
-}): Promise<{ success: boolean; error?: string }> {
-  const html = generateStoryInTheDrumHtml({
-    recipientName: data.name || data.email.split('@')[0],
-    requestText: data.requestText,
-    category: data.category || 'Places',
-    requestId: data.requestId || 'R-1184',
-    date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
-  });
-  return sendEmailWithResend({
-    to: [data.email],
-    subject: "Got it. Your story is in the drum.",
-    html,
-    templateId: 'story-in-the-drum',
-    templateName: 'Story Request: In The Drum',
-    kind: 'request',
-    adminName: 'Automated · Story Request',
-  });
-}
-
 export async function sendStoryPublishedEmail(data: {
   email: string;
   name?: string;
@@ -679,94 +571,6 @@ export async function sendReferralInviteEmail(data: {
   });
 }
 
-export async function sendReferralRewardEmail(data: {
-  referrerEmail: string;
-  referrerName?: string;
-  referredEmail: string;
-  tokensAwarded?: number;
-  totalTokens?: number;
-  referralCode?: string;
-}): Promise<{ success: boolean; error?: string }> {
-  const name = data.referrerName || data.referrerEmail.split('@')[0];
-  const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://thetowncrier.fyi';
-  const unsubUrl = `${origin}/unsubscribe?email=${encodeURIComponent(data.referrerEmail)}`;
-  const awarded = data.tokensAwarded ?? 1;
-  const total = data.totalTokens ?? 3;
-
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>+${awarded} Token Earned: A friend just joined Towncrier!</title>
-  ${FONT_HEAD}
-</head>
-<body style="margin: 0; padding: 28px 12px; background-color: #0b0f17; font-family: ${SANS}; color: #f1f5f9;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" style="max-width: 540px; background-color: #11141d; border: 1px solid rgba(255,255,255,0.08); border-radius: 24px; overflow: hidden; box-shadow: 0 16px 48px rgba(0,0,0,0.4);" cellpadding="0" cellspacing="0" border="0">
-          <tr>
-            <td style="padding: 32px 28px; background: radial-gradient(circle at top right, rgba(99,102,241,0.2), transparent 60%);">
-              <div style="font-size: 18px; font-weight: 800; color: #ffffff; margin-bottom: 24px;">
-                <span style="display: inline-block; vertical-align: middle; margin-right: 8px;">
-                  ${renderRippleMark('#6366f1', '#a5b4fc', 24)}
-                </span>
-                towncrier
-              </div>
-              <div style="display: inline-block; padding: 4px 12px; background: rgba(99,102,241,0.18); border: 1px solid rgba(99,102,241,0.3); border-radius: 999px; font-family: ${MONO}; font-size: 11px; font-weight: 700; color: #a5b4fc; text-transform: uppercase; margin-bottom: 16px;">
-                ✦ Referral Reward Unlocked
-              </div>
-              <h1 style="font-size: 32px; line-height: 1.1; font-weight: 900; color: #ffffff; margin: 0 0 12px 0; letter-spacing: -0.03em;">
-                Your friend is in.<br><span style="color: #818cf8;">Your token is loaded.</span>
-              </h1>
-              <p style="font-size: 14.5px; line-height: 1.6; color: #94a3b8; margin: 0 0 24px 0;">
-                Hi ${name}, a new reader just joined Towncrier using your referral code <code style="font-family: ${MONO}; color: #c7d2fe; background: rgba(255,255,255,0.08); padding: 2px 6px; border-radius: 6px;">${data.referralCode || 'YOURS'}</code>. As promised, we've loaded <strong>+${awarded} story token</strong> into your account!
-              </p>
-
-              <!-- Wallet Balance Pill -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 18px; margin-bottom: 24px;">
-                <tr>
-                  <td style="padding: 18px 20px;">
-                    <div style="font-size: 12px; font-family: ${MONO}; color: #818cf8; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px;">
-                      Updated Token Balance
-                    </div>
-                    <div style="font-size: 28px; font-weight: 900; color: #ffffff;">
-                      ${total} <span style="font-size: 16px; font-weight: 600; color: #94a3b8;">tokens available</span>
-                    </div>
-                  </td>
-                </tr>
-              </table>
-
-              <!-- Action CTA -->
-              <a href="${origin}/studio" style="display: block; text-align: center; background-color: #6366f1; color: #ffffff; text-decoration: none; padding: 15px 28px; border-radius: 999px; font-size: 14px; font-weight: 700; box-shadow: 0 4px 16px rgba(99,102,241,0.35);">
-                Open AI Studio & Create a Story →
-              </a>
-
-              <!-- Unsubscribe & Footer -->
-              <div style="margin-top: 32px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.08); font-size: 11px; line-height: 1.6; color: #64748b;">
-                You're receiving this because a reader joined via your Towncrier invite link.<br>
-                <a href="${origin}" style="color: #94a3b8; text-decoration: underline;">Visit website</a> · <a href="${unsubUrl}" style="color: #94a3b8; text-decoration: underline;">Unsubscribe</a>
-              </div>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
-
-  return sendEmailWithResend({
-    to: [data.referrerEmail],
-    subject: `+${awarded} Token Earned: A friend just joined Towncrier!`,
-    html,
-    templateId: 'referral-reward',
-    templateName: 'Referral: Token Reward Earned',
-    kind: 'referral',
-    adminName: 'Automated · Referral Reward',
-  });
-}
-
 export async function sendDirectSupportReplyEmail(data: {
   email: string;
   name?: string;
@@ -788,37 +592,6 @@ export async function sendDirectSupportReplyEmail(data: {
     to: [data.email],
     subject: data.subject?.startsWith('Re:') ? data.subject : `Re: ${data.subject || 'Your message to Towncrier'}`,
     html,
-  });
-}
-
-export async function sendAiStudioStoryReadyEmail(data: {
-  email: string;
-  name?: string;
-  storyPrompt: string;
-  storyTitle: string;
-  storySlug?: string;
-  chapters?: string[];
-  tokensLeft?: number;
-  storyImageUrl?: string;
-}): Promise<{ success: boolean; error?: string }> {
-  const html = generateAiStudioStoryReadyHtml({
-    recipientName: data.name || data.email.split('@')[0],
-    recipientEmail: data.email,
-    storyPrompt: data.storyPrompt,
-    storyTitle: data.storyTitle,
-    storySlug: data.storySlug,
-    chapters: data.chapters,
-    tokensLeft: data.tokensLeft,
-    storyImageUrl: data.storyImageUrl,
-  });
-  return sendEmailWithResend({
-    to: [data.email],
-    subject: 'Your story is ready. Hot off the drum.',
-    html,
-    templateId: 'ai-studio-story-ready',
-    templateName: 'AI Studio: Your Story Is Ready',
-    kind: 'studio',
-    adminName: 'Automated · Story Generated',
   });
 }
 
@@ -915,9 +688,8 @@ export async function sendEmailWithResend(payload: EmailPayload): Promise<{ succ
     payload.replyTo || (import.meta as any).env?.VITE_RESEND_REPLY_TO || 'inbox@thetowncrier.fyi';
 
   try {
-    const res = await fetch(apiUrl('/api/emails/'), {
+    const json = await apiRequest<{ id: string }>('/api/emails/', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         from,
         to: toList,
@@ -927,28 +699,6 @@ export async function sendEmailWithResend(payload: EmailPayload): Promise<{ succ
         attachments: payload.attachments && payload.attachments.length > 0 ? payload.attachments : undefined,
       }),
     });
-
-    const json = await res.json().catch(() => null);
-
-    if (res.ok && json?.id) {
-      try {
-        const preview = cleanEmailSnippet(payload.text || payload.html || '', 3000);
-        recordOutboxEmail({
-          recipient_email: toList.join(', '),
-          admin_name: payload.adminName || 'Towncrier Editorial',
-          subject: payload.subject,
-          template_id: payload.templateId || 'custom',
-          template_name: payload.templateName || payload.templateId || 'Dispatch',
-          category: payload.kind || 'dispatch',
-          body_preview: preview,
-          status: 'delivered',
-          resend_id: json.id,
-        }).catch((err) => console.warn('Outbox log warning:', err));
-      } catch {}
-      return { success: true, id: json.id };
-    }
-
-    const failureReason = json?.message || json?.error?.message || `Failed to send email (${res.status})`;
     recordOutboxEmail({
       recipient_email: toList.join(', '),
       admin_name: payload.adminName || 'Towncrier Editorial',
@@ -956,16 +706,13 @@ export async function sendEmailWithResend(payload: EmailPayload): Promise<{ succ
       template_id: payload.templateId || 'custom',
       template_name: payload.templateName || payload.templateId || 'Dispatch',
       category: payload.kind || 'dispatch',
-      body_preview: `[Failed: ${failureReason}] ${cleanEmailSnippet(payload.text || payload.html || '', 1000)}`,
-      status: 'failed',
-    }).catch(() => {});
-
-    return {
-      success: false,
-      error: failureReason,
-    };
+      body_preview: cleanEmailSnippet(payload.text || payload.html || '', 3000),
+      status: 'delivered',
+      resend_id: json.id,
+    }).catch((err) => console.error('Outbox log failed:', err));
+    return { success: true, id: json.id };
   } catch (err: any) {
-    const networkErr = err?.message || 'Network error sending email via Resend.';
+    const networkErr = err?.message || 'Sending the email failed.';
     recordOutboxEmail({
       recipient_email: toList.join(', '),
       admin_name: payload.adminName || 'Towncrier Editorial',
@@ -973,7 +720,7 @@ export async function sendEmailWithResend(payload: EmailPayload): Promise<{ succ
       template_id: payload.templateId || 'custom',
       template_name: payload.templateName || payload.templateId || 'Dispatch',
       category: payload.kind || 'dispatch',
-      body_preview: `[Network Error: ${networkErr}] ${cleanEmailSnippet(payload.text || payload.html || '', 1000)}`,
+      body_preview: `[Failed: ${networkErr}] ${cleanEmailSnippet(payload.text || payload.html || '', 1000)}`,
       status: 'failed',
     }).catch(() => {});
 
@@ -992,12 +739,10 @@ export async function sendEmailWithResend(payload: EmailPayload): Promise<{ succ
 function generateAdminInviteHtml(data: {
   name: string;
   email: string;
-  password: string;
   dashboardUrl: string;
 }): string {
   const name = data.name || (data.email ? data.email.split('@')[0] : 'Admin');
   const loginEmail = data.email || 'admin@thetowncrier.fyi';
-  const loginPassword = data.password || '••••••••';
   const dashboardUrl = data.dashboardUrl || 'https://thetowncrier.fyi/admin/login';
   return `
 <!DOCTYPE html>
@@ -1086,20 +831,16 @@ function generateAdminInviteHtml(data: {
                 <tr>
                   <td style="padding: 20px 24px;">
                     <p style="margin: 0 0 12px; font-size: 11px; font-weight: 700; color: #9DB4F0; text-transform: uppercase; letter-spacing: 0.08em;">
-                      Your Login Credentials
+                      How to sign in
                     </p>
                     <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
                       <tr>
                         <td style="padding: 6px 0; font-size: 13px; color: #8A8894; width: 80px;">Email</td>
                         <td style="padding: 6px 0; font-size: 14px; color: #FFFFFF; font-weight: 600; font-family: 'Courier New', monospace;">${loginEmail}</td>
                       </tr>
-                      <tr>
-                        <td style="padding: 6px 0; font-size: 13px; color: #8A8894; width: 80px;">Password</td>
-                        <td style="padding: 6px 0; font-size: 14px; color: #FFFFFF; font-weight: 600; font-family: 'Courier New', monospace;">${loginPassword}</td>
-                      </tr>
                     </table>
                     <p style="margin: 14px 0 0; font-size: 11px; color: #52515C; line-height: 1.5;">
-                      ⚠️ For security, please change your password after your first login. Keep these credentials confidential.
+                      Create a Towncrier account with this email (or sign in with Google using it), verify the email, then open the console link.
                     </p>
                   </td>
                 </tr>
@@ -1167,7 +908,6 @@ function generateAdminInviteHtml(data: {
 export async function sendAdminInviteEmail(data: {
   name: string;
   email: string;
-  password: string;
 }): Promise<{ success: boolean; error?: string }> {
   const dashboardUrl = typeof window !== 'undefined'
     ? `${window.location.origin}/admin/login`
@@ -1176,7 +916,6 @@ export async function sendAdminInviteEmail(data: {
   const html = generateAdminInviteHtml({
     name: data.name,
     email: data.email,
-    password: data.password,
     dashboardUrl,
   });
 

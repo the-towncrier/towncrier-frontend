@@ -10,7 +10,7 @@ export interface AuthUser {
 }
 
 export class AuthError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
   }
 }
@@ -25,7 +25,7 @@ async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> 
     headers: { 'Content-Type': 'application/json', ...(init.headers || {}) },
   });
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new AuthError(res.status, body?.message || `Auth request failed (${res.status})`);
+  if (!res.ok) throw new AuthError(res.status, body?.message || `Auth request failed (${res.status})`, body?.code);
   return body as T;
 }
 
@@ -50,6 +50,23 @@ export async function signUpWithPassword(email: string, password: string, name: 
     body: JSON.stringify({ email, password, name, image }),
   });
   return user;
+}
+
+/** Confirms the emailed code; Neon Auth then signs the user in. */
+export async function verifyEmailOtp(email: string, otp: string): Promise<AuthUser> {
+  cachedToken = null;
+  const { user } = await authRequest<{ user: AuthUser }>('/email-otp/verify-email', {
+    method: 'POST',
+    body: JSON.stringify({ email, otp }),
+  });
+  return user;
+}
+
+export async function sendVerificationOtp(email: string): Promise<void> {
+  await authRequest('/email-otp/send-verification-otp', {
+    method: 'POST',
+    body: JSON.stringify({ email, type: 'email-verification' }),
+  });
 }
 
 export async function signInWithGoogle(callbackURL: string): Promise<void> {

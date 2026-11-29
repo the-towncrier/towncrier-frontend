@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { apiUrl } from '../lib/api';
+import { apiRequest } from '../lib/api';
 import { Navigate, useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
 import { motion } from 'framer-motion';
 import {
   AlertCircleIcon,
@@ -108,32 +109,21 @@ import {
 
 type TabKey = 'stories' | 'user_stories' | 'users' | 'newsletter' | 'requests' | 'donations' | 'admin' | 'inbox' | 'outbox';
 
-const AUTH_TOKEN_SIGNATURE = '0977d6a82fd0139fd0c892514f456f561e0f92f572e8c3e94f4458f0ff8a0e37';
-
 export function AdminDashboard() {
-  const navigate = useNavigate();
+  const { user, adminRole, loading } = useAuth();
 
-  // Synchronous session check: Immediately redirect unauthenticated visitors
-  // to avoid rendering complex tables or crashing when unauthenticated
-  const sessionData = useMemo(() => {
-    try {
-      const stored = localStorage.getItem('towncrier_admin_session');
-      if (!stored) return null;
-      const parsed = JSON.parse(stored);
-      if (parsed.authenticated && parsed.token === AUTH_TOKEN_SIGNATURE) {
-        return parsed;
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  }, []);
-
-  if (!sessionData) {
+  if (loading) {
+    return <div className="min-h-screen bg-ink flex items-center justify-center text-canvas/60 text-sm">Loading…</div>;
+  }
+  if (!user || !adminRole) {
     return <Navigate to="/admin/login" replace />;
   }
+  return <AdminConsole adminEmail={user.email} adminName={user.name} adminRole={adminRole} />;
+}
 
-  const [adminEmail, setAdminEmail] = useState<string>(() => sessionData.email || '');
+function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string; adminName: string; adminRole: AdminRole }) {
+  const navigate = useNavigate();
+  const { signOut } = useAuth();
 
   // Command-K Search Modal state
   const [showCommandModal, setShowCommandModal] = useState<boolean>(false);
@@ -215,22 +205,12 @@ export function AdminDashboard() {
   const [showAddAdmin, setShowAddAdmin] = useState(false);
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminName, setNewAdminName] = useState('');
-  const [newAdminPass, setNewAdminPass] = useState('');
   const [newAdminRole, setNewAdminRole] = useState<AdminRole>('admin');
-  const [showNewAdminPass, setShowNewAdminPass] = useState(false);
   const [adminActionLoading, setAdminActionLoading] = useState(false);
   const [adminFeedback, setAdminFeedback] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
 
-  // Dynamic database-driven Super Admin check
-  const currentAdminObj = admins.find(
-    (a) => a?.email && adminEmail && a.email.toLowerCase() === adminEmail.toLowerCase()
-  );
-  const sessionRole = sessionData?.role || null;
-  const isSuperAdmin = Boolean(
-    currentAdminObj?.role === 'super_admin' ||
-    sessionRole === 'super_admin' ||
-    (admins.length > 0 && admins[0]?.email && adminEmail && admins[0].email.toLowerCase() === adminEmail.toLowerCase() && admins[0].role === 'super_admin')
-  );
+  const currentAdminObj = admins.find((a) => a.email.toLowerCase() === adminEmail.toLowerCase());
+  const isSuperAdmin = adminRole === 'super_admin';
 
   // Send Message Modal state
   const [modalOpen, setModalOpen] = useState<boolean>(false);
@@ -449,7 +429,7 @@ export function AdminDashboard() {
     setTokenAdjustLoading(true);
     try {
       const targetUser = adminUsers.find((u) => u.id === userId) || tokenAdjustUser;
-      const ok = await updateUserTokenBalanceInDb(userId, newBalance, targetUser?.email);
+      const ok = await updateUserTokenBalanceInDb(userId, newBalance);
       if (ok) {
         setAdminUsers((prev) =>
           prev.map((u) => (u.id === userId ? { ...u, token_balance: newBalance } : u))
@@ -951,25 +931,22 @@ export function AdminDashboard() {
 
   // Admin management handlers
   const handleAddAdmin = async () => {
-    if (!newAdminEmail.trim() || !newAdminPass.trim()) {
-      setAdminFeedback({ type: 'error', msg: 'Email and password are required.' });
+    if (!newAdminEmail.trim()) {
+      setAdminFeedback({ type: 'error', msg: 'Email is required.' });
       return;
     }
     setAdminActionLoading(true);
     setAdminFeedback(null);
     try {
-      const res = await addAdmin(newAdminEmail, newAdminPass, newAdminName, newAdminRole);
+      const res = await addAdmin(newAdminEmail, newAdminName, newAdminRole);
       if (res.success && res.admin) {
         setAdmins((prev) => [...prev, res.admin!]);
-        // Send invite email with credentials (fire-and-forget)
         sendAdminInviteEmail({
           name: newAdminName || newAdminEmail.split('@')[0],
           email: newAdminEmail.trim().toLowerCase(),
-          password: newAdminPass,
-        }).catch((err) => console.warn('Admin invite email failed:', err));
+        }).catch((err) => console.error('Admin invite email failed:', err));
         setNewAdminEmail('');
         setNewAdminName('');
-        setNewAdminPass('');
         setNewAdminRole('admin');
         setShowAddAdmin(false);
         setAdminFeedback({ type: 'success', msg: `Admin ${res.admin.email} (${res.admin.role === 'super_admin' ? 'Super Admin' : 'Admin'}) added successfully.` });
@@ -1038,11 +1015,11 @@ export function AdminDashboard() {
   const handleLogout = () => {
     setConfirmDialog({
       title: 'Confirm Logout',
-      description: 'Are you sure you want to log out of the Towncrier Admin Console? You will need to enter your admin password again to return.',
+      description: 'Are you sure you want to log out of the Towncrier Admin Console? You will need to sign in again to return.',
       confirmLabel: 'Log Out',
       confirmVariant: 'danger',
-      onConfirm: () => {
-        localStorage.removeItem('towncrier_admin_session');
+      onConfirm: async () => {
+        await signOut();
         navigate('/admin/login');
       },
     });
@@ -1050,7 +1027,7 @@ export function AdminDashboard() {
 
   const formatAdminSender = (name?: string): string => {
     if (!name || name === 'Towncrier Editorial' || name === 'Admin') {
-      const activeFirst = sessionData?.name || currentAdminObj?.name || (adminEmail ? adminEmail.split('@')[0] : 'Babatise');
+      const activeFirst = adminName || currentAdminObj?.name || (adminEmail ? adminEmail.split('@')[0] : 'Babatise');
       const cleanFirst = activeFirst.split(' ')[0].replace(/[^a-zA-Z]/g, '');
       return cleanFirst ? cleanFirst.charAt(0).toUpperCase() + cleanFirst.slice(1).toLowerCase() : 'Babatise';
     }
@@ -1192,9 +1169,8 @@ export function AdminDashboard() {
       let gatewayNotice = 'Recorded in archive ledger';
 
       try {
-        const res = await fetch(apiUrl('/api/payments/billing-actions/'), {
+        const data = await apiRequest<{ message?: string }>('/api/payments/billing-actions/', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: actionType,
             reference: adminBillingModal.paymentRef || `TC-${adminBillingModal.id}`,
@@ -1202,7 +1178,6 @@ export function AdminDashboard() {
             note: billingReason || `Admin action: ${adminBillingModal.type}`,
           }),
         });
-        const data = await res.json().catch(() => ({}));
         if (data?.message) gatewayNotice = data.message;
       } catch {
         // Proceed with local & database status update even if offline
@@ -3310,26 +3285,6 @@ export function AdminDashboard() {
                       <option value="super_admin">Super Admin (Unlimited Access)</option>
                     </select>
                   </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-canvas/50">Password *</label>
-                    <div className="relative">
-                      <input
-                        type={showNewAdminPass ? 'text' : 'password'}
-                        value={newAdminPass}
-                        onChange={(e) => setNewAdminPass(e.target.value)}
-                        placeholder="••••••••"
-                        className="w-full rounded-xl bg-white/10 border border-white/10 px-4 py-2.5 pr-10 text-sm text-canvas placeholder:text-canvas/30 focus:outline-none focus:ring-2 focus:ring-crier"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowNewAdminPass(!showNewAdminPass)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-canvas/40 hover:text-canvas transition-colors"
-                      >
-                        {showNewAdminPass ? <EyeOffIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
-                      </button>
-                    </div>
-                  </div>
                 </div>
 
                 <div className="flex items-center gap-3 pt-1">
@@ -4425,9 +4380,11 @@ export function AdminDashboard() {
                                   Subject: <span className="text-white">{rep.subject}</span>
                                 </p>
 
-                                <div
-                                  className="text-xs sm:text-sm text-canvas/90 leading-relaxed font-sans prose prose-invert max-w-none pt-1"
-                                  dangerouslySetInnerHTML={{ __html: rep.body_html }}
+                                <iframe
+                                  sandbox=""
+                                  srcDoc={rep.body_html}
+                                  title={`Reply: ${rep.subject}`}
+                                  className="mt-1 h-64 w-full rounded-lg border-none bg-white"
                                 />
                               </div>
                             ))}
@@ -5435,7 +5392,7 @@ export function AdminDashboard() {
         defaultRecipient={modalRecipient}
         defaultCategory={modalCategory}
         availableRecipients={allRecipientsCombined}
-        senderAdminName={sessionData?.name || currentAdminObj?.name || (adminEmail ? adminEmail.split('@')[0] : 'Towncrier Editor')}
+        senderAdminName={adminName || currentAdminObj?.name || (adminEmail ? adminEmail.split('@')[0] : 'Towncrier Editor')}
       />
 
       {/* Reply Modal (Dedicated Response Flow for Reader Correspondence) */}
@@ -5448,7 +5405,7 @@ export function AdminDashboard() {
           }}
           defaultRecipient={replyTargetMessage.sender_email}
           defaultCategory="inbox_reply"
-          senderAdminName={sessionData?.name || currentAdminObj?.name || (adminEmail ? adminEmail.split('@')[0] : 'Towncrier Editor')}
+          senderAdminName={adminName || currentAdminObj?.name || (adminEmail ? adminEmail.split('@')[0] : 'Towncrier Editor')}
           replyToMessage={{
             id: replyTargetMessage.id,
             senderName: replyTargetMessage.sender_name,
