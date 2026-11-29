@@ -1,0 +1,57 @@
+{
+  "headers": [
+    {
+      "source": "/og-preview.jpg",
+      "headers": [
+        { "key": "Content-Type", "value": "image/jpeg" },
+        { "key": "Cache-Control", "value": "public, max-age=86400, s-maxage=604800" },
+        { "key": "Access-Control-Allow-Origin", "value": "*" }
+      ]
+    },
+    {
+      "source": "/sitemap.xml",
+      "headers": [
+        { "key": "Content-Type", "value": "application/xml; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600, s-maxage=3600" }
+      ]
+    },
+    {
+      "source": "/robots.txt",
+      "headers": [
+        { "key": "Content-Type", "value": "text/plain; charset=utf-8" }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
+    {
+      "source": "/story/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|facebot|Twitterbot|twitterbot|LinkedInBot|linkedinbot|Slackbot|slackbot|TelegramBot|telegrambot|Discordbot|discordbot|Pinterest|pinterest|Instagram|instagram|Google-InspectionTool).*"
+        }
+      ],
+      "destination": "/api/og?slug=:slug"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|facebot|Twitterbot|twitterbot|LinkedInBot|linkedinbot|Slackbot|slackbot|TelegramBot|telegrambot|Discordbot|discordbot|Pinterest|pinterest|Instagram|instagram|Google-InspectionTool).*"
+        }
+      ],
+      "destination": "/api/og"
+    },
+    {
+      "source": "/((?!api/|og-preview\\.jpg|sitemap\\.xml|robots\\.txt|favicon\\.ico|favicon\\.png|images/|Videos/|assets/).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

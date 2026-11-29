@@ -1,0 +1,45 @@
+export default {content: [
+  './index.html',
+  './src/**/*.{js,ts,jsx,tsx}'
+],
+  theme: {
+    extend: {
+      colors: {
+        ink: '#0f131c',
+        char: '#161b26',
+        ash: '#1e2430',
+        line: '#2c3342',
+        bone: '#f1f2f4',
+        canvas: '#f1f2f4',
+        paperwhite: '#fafafb',
+        hair: '#e0e2e6',
+        stone: '#667085',
+        muted: '#8a93a6',
+        crier: '#1f3c88',
+        crierdeep: '#16296b',
+        crierlight: '#e6ebf7',
+        criersoft: '#9db4f0',
+        ember: '#1f3c88',
+        emberdeep: '#9c4a2e',
+        naija: '#4f7a5f',
+        paper: '#e8e9ec',
+        s: {
+          bg: 'var(--bg)',
+          fg: 'var(--fg)',
+          accent: 'var(--accent)',
+          muted: 'var(--muted)',
+          surface: 'var(--surface)',
+          'on-accent': 'var(--on-accent)',
+        },
+      },
+      fontFamily: {
+        display: ['var(--font-display)', 'Anton', 'Impact', 'sans-serif'],
+        tight: ['"Inter Tight"', 'Inter', 'system-ui', 'sans-serif'],
+        serif: ['"Instrument Serif"', 'Georgia', 'serif'],
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        marker: ['"Permanent Marker"', 'cursive'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+      },
+    },
+  },
+};

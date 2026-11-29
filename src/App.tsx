@@ -1,0 +1,138 @@
+import React, { Component, ErrorInfo, ReactNode } from 'react';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { ScrollManager } from './components/ScrollManager';
+import { Home } from './pages/Home';
+import { StoryPage } from './pages/Story';
+import { GanganStudio } from './pages/GanganStudio';
+import { RequestStory } from './pages/RequestStory';
+import { Support } from './pages/Support';
+import { Brand } from './pages/Brand';
+import { AdminLogin } from './pages/AdminLogin';
+import { AdminDashboard } from './pages/AdminDashboard';
+import { Unsubscribe } from './pages/Unsubscribe';
+import { PrivacyPolicy } from './pages/PrivacyPolicy';
+import { TermsOfService } from './pages/TermsOfService';
+import { RefundPolicy } from './pages/RefundPolicy';
+import { NotFound } from './pages/NotFound';
+import { CookieBanner } from './components/CookieBanner';
+import { SoundProvider } from './contexts/SoundContext';
+import { TokenProvider } from './contexts/TokenContext';
+import { AuthProvider } from './contexts/AuthContext';
+
+interface ErrorBoundaryProps {
+  children: ReactNode;
+}
+
+interface ErrorBoundaryState {
+  hasError: boolean;
+  error: Error | null;
+}
+
+export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  constructor(props: ErrorBoundaryProps) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    console.error('Unhandled Application Error:', error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-[#090b10] text-[#f1f2f4] p-6">
+          <div className="max-w-md w-full bg-[#121622] rounded-3xl p-8 border border-white/10 text-center shadow-2xl space-y-4">
+            <div className="h-12 w-12 rounded-full bg-rose-500/20 text-rose-400 mx-auto flex items-center justify-center font-bold text-xl">
+              !
+            </div>
+            <h2 className="text-xl font-bold tracking-tight">Something unexpected occurred</h2>
+            <p className="text-sm text-white/60">
+              {this.state.error?.message || 'A transient application error occurred while loading this view.'}
+            </p>
+            <div className="pt-2 flex flex-col sm:flex-row gap-3 justify-center">
+              <button
+                type="button"
+                onClick={() => {
+                  this.setState({ hasError: false, error: null });
+                  window.location.reload();
+                }}
+                className="rounded-full bg-crier hover:bg-crier/90 px-5 py-2.5 text-xs font-semibold text-white transition-all shadow-md"
+              >
+                Reload Page
+              </button>
+              <a
+                href="/admin/login"
+                onClick={() => {
+                  localStorage.removeItem('towncrier_admin_session');
+                }}
+                className="rounded-full bg-white/10 hover:bg-white/20 px-5 py-2.5 text-xs font-semibold text-white transition-all"
+              >
+                Sign In to Admin
+              </a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+interface AppProps {
+  /** Preview the result of the external checkout on Request a Story. */
+  requestPaymentOutcome?: 'success' | 'error';
+}
+
+function AnimatedRoutes({ requestPaymentOutcome }: { requestPaymentOutcome?: 'success' | 'error' }) {
+  const location = useLocation();
+
+  return (
+    <motion.div
+      key={location.pathname}
+      initial={{ opacity: 0.85 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.15, ease: 'easeOut' }}
+      className="w-full flex-1"
+    >
+      <Routes location={location}>
+        <Route path="/" element={<Home />} />
+        <Route path="/story/:slug" element={<StoryPage />} />
+        <Route path="/studio" element={<GanganStudio />} />
+        <Route path="/request" element={<RequestStory paymentOutcome={requestPaymentOutcome} />} />
+        <Route path="/support" element={<Support />} />
+        <Route path="/brand" element={<Brand />} />
+        <Route path="/unsubscribe" element={<Unsubscribe />} />
+        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/privacy" element={<PrivacyPolicy />} />
+        <Route path="/terms" element={<TermsOfService />} />
+        <Route path="/refund-policy" element={<RefundPolicy />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </motion.div>
+  );
+}
+
+export function App({ requestPaymentOutcome = 'success' }: AppProps) {
+  return (
+    <ErrorBoundary>
+      <AuthProvider>
+        <SoundProvider>
+          <TokenProvider>
+            <BrowserRouter>
+              <ScrollManager />
+              <CookieBanner />
+              <AnimatedRoutes requestPaymentOutcome={requestPaymentOutcome} />
+            </BrowserRouter>
+          </TokenProvider>
+        </SoundProvider>
+      </AuthProvider>
+    </ErrorBoundary>
+  );
+}
