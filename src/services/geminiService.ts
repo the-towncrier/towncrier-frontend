@@ -5,7 +5,7 @@
  */
 
 import { AiStory } from '../types/aiStory';
-import { apiUrl } from '../lib/api';
+import { apiRequest } from '../lib/api';
 
 export interface GeminiStoryPayload {
   title: string;
@@ -60,20 +60,17 @@ export interface TopicAnalysisResult {
  */
 export async function analyzeTopicWithGemini(topic: string): Promise<TopicAnalysisResult | null> {
   try {
-    const proxyRes = await fetch(apiUrl('/api/stories/topic-analysis/'), {
+    const data = await apiRequest<{ analysis?: TopicAnalysisResult }>('/api/stories/topic-analysis/', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ topic }),
       signal: AbortSignal.timeout(25000),
     });
-
-    if (proxyRes.ok) {
-      const data = await proxyRes.json();
-      if (data?.analysis?.canonicalTitle) {
-        return data.analysis as TopicAnalysisResult;
-      }
+    if (data?.analysis?.canonicalTitle) {
+      return data.analysis;
     }
-  } catch {}
+  } catch (e) {
+    console.error('Topic analysis failed:', e);
+  }
 
   return null;
 }
@@ -86,21 +83,18 @@ export async function synthesizeStoryWithGemini(
   contextExtract = ''
 ): Promise<GeminiStoryPayload | null> {
   try {
-    const proxyRes = await fetch(apiUrl('/api/stories/synthesis/'), {
+    const data = await apiRequest<{ story?: GeminiStoryPayload }>('/api/stories/synthesis/', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ topic, context_extract: contextExtract }),
       // Must exceed the backend's own 50s model failover budget
       signal: AbortSignal.timeout(55000),
     });
-
-    if (proxyRes.ok) {
-      const data = await proxyRes.json();
-      if (data?.story?.title && data?.story?.chapters?.length > 0) {
-        return data.story as GeminiStoryPayload;
-      }
+    if (data?.story?.title && data.story.chapters?.length > 0) {
+      return data.story;
     }
-  } catch {}
+  } catch (e) {
+    console.error('Story synthesis failed:', e);
+  }
 
   return null;
 }

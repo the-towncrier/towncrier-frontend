@@ -65,7 +65,7 @@ export function StoryPage() {
   const { slug = '' } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, openAuthModal } = useAuth();
+  const { user, adminRole, openAuthModal } = useAuth();
   const { tokens, isUnlimited, useToken, openTokenModal } = useTokens();
   const canGoBack = location.key !== 'default';
 
@@ -164,20 +164,8 @@ export function StoryPage() {
 
   // Check if admin is viewing or navigating from admin dashboard
   const searchParams = new URLSearchParams(location.search);
-  const isFromAdminParam = searchParams.get('fromAdmin') === 'true' || searchParams.get('preview') === 'true';
-  const isAdminSession = (() => {
-    try {
-      const stored = localStorage.getItem('towncrier_admin_session') || sessionStorage.getItem('towncrier_admin_session');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        return Boolean(parsed.authenticated);
-      }
-      return false;
-    } catch {
-      return false;
-    }
-  })();
-  const isFromAdmin = Boolean(location.state?.from?.includes('/admin') || isFromAdminParam);
+  // Only a signed-in admin may preview drafts or read locked stories for free.
+  const isFromAdmin = adminRole !== null;
 
   // Check if this is a user-created community story that requires 1 token to unlock
   const isAuthor = Boolean(user && story.authorId === user.id);
@@ -341,7 +329,7 @@ export function StoryPage() {
 
       <Suspense fallback={<StoryLoader />}>
         {(() => {
-          const isExplicitPreview = searchParams.get('preview') === 'true';
+          const isExplicitPreview = adminRole !== null && searchParams.get('preview') === 'true';
 
           // 1. Only read active living preview draft from localStorage when explicitly previewing (?preview=true)
           const previewDraft = isExplicitPreview
