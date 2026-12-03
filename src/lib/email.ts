@@ -15,7 +15,7 @@ export interface EmailPayload {
   html: string;
   text?: string;
   attachments?: EmailAttachment[];
-  /** Where reader replies should land. Defaults to VITE_RESEND_REPLY_TO. */
+  /** Where reader replies should land. The server defaults this to the reply inbox. */
   replyTo?: string;
   headers?: Record<string, string>;
   adminName?: string;
@@ -494,7 +494,7 @@ export async function sendStoryPublishedEmail(data: {
     requestId: data.requestId,
     voterCount: data.voterCount,
   });
-  return sendEmailWithResend({
+  return sendEmail({
     to: [data.email],
     subject: "You asked. We drummed it up.",
     html,
@@ -533,7 +533,7 @@ export async function sendStoryLaunchNewsletterToSubscribers(data: {
   let sentCount = 0;
   for (let i = 0; i < data.subscribers.length; i += BATCH_SIZE) {
     const batch = data.subscribers.slice(i, i + BATCH_SIZE);
-    const res = await sendEmailWithResend({
+    const res = await sendEmail({
       to: batch,
       subject: `Drum roll, please: ${data.storyTitle} is live`,
       html,
@@ -560,7 +560,7 @@ export async function sendReferralInviteEmail(data: {
     referralCode: data.referralCode,
     friendsCount: data.friendsCount,
   });
-  return sendEmailWithResend({
+  return sendEmail({
     to: [data.email],
     subject: "Bring a friend, get a token",
     html,
@@ -588,7 +588,7 @@ export async function sendDirectSupportReplyEmail(data: {
     originalMessage: data.originalMessage,
     originalDate: data.originalDate,
   });
-  return sendEmailWithResend({
+  return sendEmail({
     to: [data.email],
     subject: data.subject?.startsWith('Re:') ? data.subject : `Re: ${data.subject || 'Your message to Towncrier'}`,
     html,
@@ -615,7 +615,7 @@ export async function sendReadingReminderEmail(data: {
     storySlug: data.storySlug,
     unfinishedNote: data.unfinishedNote,
   });
-  return sendEmailWithResend({
+  return sendEmail({
     to: [data.email],
     subject: `You missed a beat, ${name}`,
     html,
@@ -644,7 +644,7 @@ export async function sendMajorStoryLaunchEmail(data: {
     storyImageUrl: data.storyImageUrl,
     drumQuote: data.drumQuote,
   });
-  return sendEmailWithResend({
+  return sendEmail({
     to: [data.email],
     subject: `Drum roll, please: ${title} is live`,
     html,
@@ -660,42 +660,26 @@ export async function sendWeirdShelfEmail(data: {
     recipientName: data.name || data.email.split('@')[0],
     countInShelf: data.countInShelf,
   });
-  return sendEmailWithResend({
+  return sendEmail({
     to: [data.email],
     subject: 'Four stories that sound fake (they’re not)',
     html,
   });
 }
 
-function sanitizeSenderFrom(raw?: string): string {
-  const verifiedDomain = 'thetowncrier.fyi';
-  if (!raw || !raw.trim()) return `Towncrier Editorial <dispatch@${verifiedDomain}>`;
-  let s = raw.trim();
-  // Automatically rewrite unverified domains (e.g. towncrier.ng, resend.dev) to the verified domain
-  s = s.replace(/@towncrier\.ng/gi, `@${verifiedDomain}`).replace(/@resend\.dev/gi, `@${verifiedDomain}`);
-  if (!s.includes(`@${verifiedDomain}`)) {
-    return `Towncrier Editorial <dispatch@${verifiedDomain}>`;
-  }
-  return s;
-}
-
-export async function sendEmailWithResend(payload: EmailPayload): Promise<{ success: boolean; id?: string; error?: string }> {
-  const defaultFrom = (import.meta as any).env?.VITE_RESEND_FROM_EMAIL || 'Towncrier Editorial <dispatch@thetowncrier.fyi>';
-  const from = sanitizeSenderFrom(payload.from || defaultFrom);
-
+export async function sendEmail(payload: EmailPayload): Promise<{ success: boolean; id?: string; error?: string }> {
+  // The server always sends from the one real mailbox; only the display name in `from` is used.
   const toList = Array.isArray(payload.to) ? payload.to : [payload.to];
-  const replyTo =
-    payload.replyTo || (import.meta as any).env?.VITE_RESEND_REPLY_TO || 'inbox@thetowncrier.fyi';
 
   try {
     const json = await apiRequest<{ id: string }>('/api/emails/', {
       method: 'POST',
       body: JSON.stringify({
-        from,
+        from: payload.from || undefined,
         to: toList,
         subject: payload.subject,
         html: payload.html,
-        reply_to: replyTo,
+        reply_to: payload.replyTo || undefined,
         attachments: payload.attachments && payload.attachments.length > 0 ? payload.attachments : undefined,
       }),
     });
@@ -707,8 +691,8 @@ export async function sendEmailWithResend(payload: EmailPayload): Promise<{ succ
       template_name: payload.templateName || payload.templateId || 'Dispatch',
       category: payload.kind || 'dispatch',
       body_preview: cleanEmailSnippet(payload.text || payload.html || '', 3000),
-      status: 'delivered',
-      resend_id: json.id,
+      status: 'sent',
+      provider_message_id: json.id,
     }).catch((err) => console.error('Outbox log failed:', err));
     return { success: true, id: json.id };
   } catch (err: any) {
@@ -919,7 +903,7 @@ export async function sendAdminInviteEmail(data: {
     dashboardUrl,
   });
 
-  return sendEmailWithResend({
+  return sendEmail({
     to: [data.email],
     subject: `You've been invited to the Towncrier Admin Console`,
     html,
@@ -1149,7 +1133,7 @@ export async function sendBillingActionEmail(
       ? 'Automated · Token Refund'
       : 'Automated · Support Refund';
 
-  return sendEmailWithResend({
+  return sendEmail({
     to: [data.email],
     subject,
     html,

@@ -36,7 +36,7 @@ import {
 } from 'lucide-react';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
-import { EMAIL_TEMPLATES, REPLY_TEMPLATES, EmailAttachment, sendEmailWithResend, EmailTemplate } from '../../lib/email';
+import { EMAIL_TEMPLATES, REPLY_TEMPLATES, EmailAttachment, sendEmail, EmailTemplate } from '../../lib/email';
 import { stories } from '../../data/stories';
 import { Story } from '../../types/story';
 import { getUserStoriesFromDb } from '../../lib/data';
@@ -168,9 +168,7 @@ export function SendMessageModal({
   // Preview & Send States
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
   const [previewRecipientEmail, setPreviewRecipientEmail] = useState<string>('');
-  const [from, setFrom] = useState<string>(
-    (import.meta as any).env?.VITE_RESEND_FROM_EMAIL || 'Towncrier Editorial <dispatch@thetowncrier.fyi>'
-  );
+  const [from, setFrom] = useState<string>('The Towncrier <info@thetowncrier.fyi>');
   const [isSending, setIsSending] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -671,7 +669,7 @@ export function SendMessageModal({
           signature: 'The Towncrier Desk',
         });
 
-        const res = await sendEmailWithResend({
+        const res = await sendEmail({
           to: [recipientEmail],
           from,
           subject,
