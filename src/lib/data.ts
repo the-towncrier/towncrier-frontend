@@ -867,7 +867,7 @@ export interface OutboxEmailRecord {
   template_name?: string;
   category?: string;
   status: 'sent' | 'failed' | 'delivered';
-  resend_id?: string;
+  provider_message_id?: string;
   body_preview?: string;
   created_at?: string;
 }
@@ -975,7 +975,7 @@ export async function recordOutboxEmail(entry: OutboxEmailRecord): Promise<Outbo
         template_name: item.template_name || 'Dispatch',
         category: item.category || 'general',
         status: item.status || 'sent',
-        resend_id: item.resend_id || null,
+        provider_message_id: item.provider_message_id || null,
         body_preview: item.body_preview || null,
       }),
     });

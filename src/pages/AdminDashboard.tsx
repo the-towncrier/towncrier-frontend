@@ -4743,7 +4743,17 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                       </div>
                       <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-3">
                         <p className="text-[10px] font-mono uppercase text-canvas/40">Delivery Status</p>
-                        <p className="font-mono text-emerald-400 font-semibold mt-0.5">{selectedOutboxEmail.status}</p>
+                        <p
+                          className={`font-mono font-semibold mt-0.5 ${
+                            selectedOutboxEmail.status === 'delivered'
+                              ? 'text-emerald-400'
+                              : selectedOutboxEmail.status === 'failed'
+                                ? 'text-red-400'
+                                : 'text-canvas/70'
+                          }`}
+                        >
+                          {selectedOutboxEmail.status}
+                        </p>
                       </div>
                     </div>
 
