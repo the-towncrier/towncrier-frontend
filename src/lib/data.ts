@@ -97,8 +97,20 @@ export async function updateSubscriberStatus(
   }
 }
 
-export async function unsubscribeSubscriber(email: string): Promise<{ success: boolean; error?: string }> {
-  return updateSubscriberStatus(email, 'unsubscribed');
+/** `token` comes from the signed link in an email; the server refuses anything else. */
+export async function setSubscriptionFromLink(
+  token: string,
+  action: 'unsubscribe' | 'resubscribe'
+): Promise<{ success: boolean; email?: string; error?: string }> {
+  try {
+    const data = await apiRequest<{ email: string; status: string }>(`/api/subscribers/${action}/`, {
+      method: 'POST',
+      body: json({ token }),
+    });
+    return { success: true, email: data.email };
+  } catch (e) {
+    return { success: false, error: errorMessage(e, "We couldn't update your subscription. Please try again.") };
+  }
 }
 
 // ---------------- STORY REQUESTS ----------------
@@ -450,7 +462,15 @@ export async function hydrateEditorialStoriesFromDb(): Promise<boolean> {
   }
 }
 
-export async function setUserStoryStatusInDb(slug: string, status: 'draft' | 'published'): Promise<boolean> {
+/**
+ * The one publish action. With a newsletter (admins only), the server queues it for every active
+ * subscriber the first time the story is published, and never again for that story.
+ */
+export async function setUserStoryStatusInDb(
+  slug: string,
+  status: 'draft' | 'published',
+  newsletter?: { subject: string; html: string; template_id: string; template_name: string }
+): Promise<boolean> {
   try {
     const raw = localStorage.getItem(LS_USER_STORIES);
     if (raw) {
@@ -461,7 +481,7 @@ export async function setUserStoryStatusInDb(slug: string, status: 'draft' | 'pu
   } catch {}
 
   try {
-    await apiRequest(`/api/user-stories/${segment(slug)}/`, { method: 'PATCH', body: json({ status }) });
+    await apiRequest(`/api/user-stories/${segment(slug)}/`, { method: 'PATCH', body: json({ status, newsletter }) });
     return true;
   } catch (e) {
     console.error('Story status update failed:', e);
@@ -866,9 +886,12 @@ export interface OutboxEmailRecord {
   template_id: string;
   template_name?: string;
   category?: string;
-  status: 'sent' | 'failed' | 'delivered';
+  status: 'queued' | 'sent' | 'failed' | 'delivered';
   provider_message_id?: string;
   body_preview?: string;
+  attempts?: number;
+  error?: string | null;
+  sent_at?: string | null;
   created_at?: string;
 }
 
@@ -953,43 +976,6 @@ export async function clearAllOutboxEmails(): Promise<boolean> {
 }
 
 const LS_OUTBOX = 'towncrier_outbox_emails';
-
-export async function recordOutboxEmail(entry: OutboxEmailRecord): Promise<OutboxEmailRecord> {
-  const item: OutboxEmailRecord = {
-    ...entry,
-    admin_name: entry.admin_name || 'Towncrier Editorial',
-    status: (['sent', 'delivered', 'failed'].includes(entry.status || '') ? entry.status : 'sent') as any,
-    created_at: entry.created_at || new Date().toISOString(),
-  };
-
-  try {
-    const data = await apiRequest<OutboxEmailRecord>('/api/outbox/', {
-      method: 'POST',
-      body: json({
-        ...(item.id && UUID_REGEX.test(item.id) ? { id: item.id } : {}),
-        recipient_email: item.recipient_email,
-        recipient_name: item.recipient_name || item.recipient_email.split('@')[0],
-        admin_name: item.admin_name,
-        subject: item.subject,
-        template_id: item.template_id || 'custom',
-        template_name: item.template_name || 'Dispatch',
-        category: item.category || 'general',
-        status: item.status || 'sent',
-        provider_message_id: item.provider_message_id || null,
-        body_preview: item.body_preview || null,
-      }),
-    });
-    item.id = data.id;
-    item.created_at = data.created_at;
-  } catch (e) {
-    console.error('Failed to record outbox email:', e);
-  }
-
-  const localList = getLocal<OutboxEmailRecord>(LS_OUTBOX);
-  saveLocal(LS_OUTBOX, [item, ...localList.filter((x) => x.id !== item.id)]);
-
-  return item;
-}
 
 export async function getOutboxEmails(): Promise<OutboxEmailRecord[]> {
   // Purge any cached seed/mock entries from local storage

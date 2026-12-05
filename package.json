@@ -12,6 +12,7 @@
   "dependencies": {
     "@emotion/react": "^11.13.3",
     "@paystack/inline-js": "^2.26.0",
+    "@sentry/react": "^11.23.0",
     "framer-motion": "^11.5.4",
     "lenis": "latest",
     "lucide-react": "0.522.0",

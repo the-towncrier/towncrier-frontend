@@ -36,17 +36,33 @@ import {
 } from 'lucide-react';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
-import { EMAIL_TEMPLATES, REPLY_TEMPLATES, EmailAttachment, sendEmail, EmailTemplate } from '../../lib/email';
+import {
+  EMAIL_TEMPLATES,
+  REPLY_TEMPLATES,
+  EmailAttachment,
+  EmailTemplateData,
+  MERGE_TAGS,
+  escapeHtml,
+  queueBroadcast,
+  sendEmail,
+  EmailTemplate,
+} from '../../lib/email';
 import { stories } from '../../data/stories';
 import { Story } from '../../types/story';
-import { getUserStoriesFromDb } from '../../lib/data';
+import { DonationRecord, StoryRequestRecord, getUserStoriesFromDb } from '../../lib/data';
+import { MergeTag, fillMergeTags } from '../../lib/emailMerge';
 import { userMessage } from '../../lib/api';
 
 interface Recipient {
   email: string;
   name?: string;
+  /** Only newsletter subscribers count towards "All Active Subscribers". */
+  isSubscriber?: boolean;
   status?: 'active' | 'inactive' | 'unsubscribed';
-  context?: Record<string, string>;
+  /** Account values, only for readers with an account; used to show a real reader in the preview. */
+  referralCode?: string;
+  friendsCount?: number;
+  tokensLeft?: number;
 }
 
 export interface ReplyToMessageContext {
@@ -69,6 +85,9 @@ interface SendMessageModalProps {
   replyToMessage?: ReplyToMessageContext | null;
   onSentReply?: (reply: { subject: string; body_html: string; template_id: string }) => void;
   senderAdminName?: string;
+  /** Real story requests and donations, so request and donation emails carry their actual details. */
+  storyRequests?: StoryRequestRecord[];
+  donations?: DonationRecord[];
 }
 
 export function SendMessageModal({
@@ -80,6 +99,8 @@ export function SendMessageModal({
   replyToMessage = null,
   onSentReply,
   senderAdminName = 'Towncrier Editorial',
+  storyRequests = [],
+  donations = [],
 }: SendMessageModalProps) {
   // 2-Step Workflow: 1 = Templates, 2 = Compose & Live Preview
   const [currentStep, setCurrentStep] = useState<1 | 2>(1);
@@ -156,14 +177,30 @@ export function SendMessageModal({
   const [attachments, setAttachments] = useState<EmailAttachment[]>([]);
 
   // Finance / Token fields
-  const [financeAmount, setFinanceAmount] = useState<string>('5,000');
-  const [tokenCount, setTokenCount] = useState<number>(3);
-  const [receiptNumber, setReceiptNumber] = useState<string>(`TC-PAY-${Date.now().toString(36).toUpperCase()}`);
+  const [financeAmount, setFinanceAmount] = useState<string>('');
+  const [tokenCount, setTokenCount] = useState<number | undefined>(undefined);
+  const [receiptNumber, setReceiptNumber] = useState<string>('');
+  const [selectedDonationId, setSelectedDonationId] = useState<string>('');
 
   // Story request fields
   const [requestTopic, setRequestTopic] = useState<string>('');
-  const [requestCategory, setRequestCategory] = useState<string>('Places');
-  const [requestId, setRequestId] = useState<string>('R-1184');
+  const [requestCategory, setRequestCategory] = useState<string>('');
+  const [requestId, setRequestId] = useState<string>('');
+  const selectedRequest = storyRequests.find((r) => r.id === requestId);
+
+  const chooseRequest = (id: string) => {
+    const request = storyRequests.find((r) => r.id === id);
+    setRequestId(id);
+    setRequestTopic(request?.topic || '');
+    setRequestCategory(request?.category || '');
+  };
+
+  const chooseDonation = (id: string) => {
+    const donation = donations.find((d) => d.id === id);
+    setSelectedDonationId(id);
+    setFinanceAmount(donation ? Number(donation.amount).toLocaleString() : '');
+    setReceiptNumber(donation?.payment_ref || '');
+  };
 
   // Preview & Send States
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
@@ -192,9 +229,7 @@ export function SendMessageModal({
 
   // Active subscribers list
   const activeSubscribersList = useMemo(() => {
-    return availableRecipients.filter(
-      (r) => r.status === 'active' || !r.status || r.status !== 'inactive'
-    );
+    return availableRecipients.filter((r) => r.isSubscriber && r.status === 'active');
   }, [availableRecipients]);
 
   // Filtered dropdown results for individual search
@@ -254,6 +289,12 @@ export function SendMessageModal({
         setSelectedTemplateId('talk-of-the-town');
       }
 
+      const person = (replyToMessage?.senderEmail || defaultRecipient || '').toLowerCase();
+      const latest = <T extends { email?: string; created_at: string }>(rows: T[]) =>
+        person ? [...rows].filter((r) => r.email?.toLowerCase() === person).sort((a, b) => b.created_at.localeCompare(a.created_at))[0] : undefined;
+      chooseRequest(latest(storyRequests)?.id || '');
+      chooseDonation(latest(donations)?.id || '');
+
       if (replyToMessage || defaultCategory === 'inbox_reply') {
         const targetEmail = replyToMessage?.senderEmail || defaultRecipient;
         setSelectedEmails(targetEmail ? [targetEmail] : []);
@@ -263,7 +304,7 @@ export function SendMessageModal({
         setSubject(subj.startsWith('Re:') ? subj : `Re: ${subj}`);
         setHeadline(`In Response to Your Note: "${replyToMessage?.subject || 'Reader Inquiry'}"`);
         setBodyHtml(
-          `<p>Dear ${replyToMessage?.senderName || 'Reader'},</p><p>Thank you for reaching out to the Towncrier editorial desk regarding <em>"${replyToMessage?.subject || 'our archive'}"</em>.</p><p>We have carefully reviewed your note and appreciate your engagement with our stories.</p>`
+          `<p>Dear ${escapeHtml(replyToMessage?.senderName || 'Reader')},</p><p>Thank you for reaching out to the Towncrier editorial desk regarding <em>"${escapeHtml(replyToMessage?.subject || 'our archive')}"</em>.</p><p>We have carefully reviewed your note and appreciate your engagement with our stories.</p>`
         );
         setCtaText('Visit the Towncrier Archive →');
       } else if (defaultRecipient) {
@@ -302,27 +343,28 @@ export function SendMessageModal({
       setBodyHtml(
         `<p>Your support directly funds archival photo restoration, field interviews, and independent cultural journalism across Nigeria. Every gift keeps our stories independent and freely accessible.</p>`
       );
-      setCtaText('View Our Funding Report →');
+      setCtaText('Visit Towncrier →');
     } else if (tmpl.id === 'token-receipt') {
-      setSubject(`Receipt for your Story Tokens (${receiptNumber})`);
+      setSubject('Receipt for your Story Tokens');
       setHeadline('Your Tokens Have Landed in the Drum');
       setBodyHtml(
-        `<p>Your payment has been confirmed. ${tokenCount} story tokens have been credited to your storytelling studio account. You're ready to craft your next cultural piece.</p>`
+        `<p>Your payment has been confirmed and your story tokens are in your account. You're ready to craft your next cultural piece.</p>`
       );
       setCtaText('Open Gangan AI Studio →');
     } else if (tmpl.id === 'story-in-the-drum') {
       setSubject('Your story request is in the drum — Towncrier');
       setHeadline('Your story request has been received');
-      setRequestTopic(requestTopic || 'Historical research request');
       setBodyHtml(
-        `<p>We received your proposal for <strong>"${requestTopic || 'a new oral story'}"</strong>. Our research desk is currently verifying oral records and sourcing primary photographs.</p>`
+        requestTopic
+          ? `<p>We received your request for <strong>"${escapeHtml(requestTopic)}"</strong>. It's now with our research desk.</p>`
+          : `<p>We received your story request. It's now with our research desk.</p>`
       );
       setCtaText('Track Your Request →');
     } else if (tmpl.id === 'bring-a-friend-token') {
-      setSubject('Give 1 token, get 1 token — invite your friends');
+      setSubject('Invite a friend, get a story token');
       setHeadline('Bring a Friend to the Archive');
       setBodyHtml(
-        `<p>Good stories are meant to be shared. Send your personal invite link to a friend. When they join Towncrier, both of you receive a free story creation token instantly.</p>`
+        `<p>Good stories are meant to be shared. Send your personal invite link to a friend. When they join Towncrier with it, you get a free story token.</p>`
       );
       setCtaText('Share Your Referral Code →');
     } else if (tmpl.id === 'ai-studio-story-ready') {
@@ -397,17 +439,99 @@ export function SendMessageModal({
     setAttachments(attachments.filter((_, i) => i !== idx));
   };
 
-  const replaceVariables = (html: string, recipientEmail: string) => {
-    const found = availableRecipients.find((r) => r.email === recipientEmail);
-    const name = found?.name || recipientEmail.split('@')[0] || 'Reader';
-    const tokens = found?.context?.tokens || '2';
-    const referral = found?.context?.referralCode || 'TC-FRIEND';
+  // {{name}}, {{email}}, {{tokens}} and {{referral_code}} in the body become each reader's own values, filled
+  // by the server. The last two come from the reader's account and are empty for readers without one.
+  const replaceVariables = (html: string) =>
+    html
+      .replace(/{{name}}/g, MERGE_TAGS.name)
+      .replace(/{{email}}/g, MERGE_TAGS.email)
+      .replace(/{{tokens}}/g, MERGE_TAGS.tokensLeft)
+      .replace(/{{referral_code}}/g, MERGE_TAGS.referralCode);
 
-    return html
-      .replace(/{{name}}/g, name)
-      .replace(/{{email}}/g, recipientEmail)
-      .replace(/{{tokens}}/g, tokens)
-      .replace(/{{referral_code}}/g, referral);
+  /** Real values for one reader, escaped, to show the preview exactly as that reader will get it. */
+  const previewValues = (email: string, origin: string): Partial<Record<MergeTag, string>> => {
+    const reader = availableRecipients.find((r) => r.email.toLowerCase() === email.toLowerCase());
+    const code = reader?.referralCode;
+    return {
+      recipient_name: escapeHtml(reader?.name || email.split('@')[0] || 'Reader'),
+      recipient_email: escapeHtml(email),
+      unsubscribe_url: `${origin}/unsubscribe`,
+      referral_code: code ? escapeHtml(code) : undefined,
+      referral_url: code ? escapeHtml(`${origin}/?ref=${encodeURIComponent(code)}`) : undefined,
+      friends_count: reader?.friendsCount !== undefined && code ? String(reader.friendsCount) : undefined,
+      tokens_left: reader?.tokensLeft !== undefined ? String(reader.tokensLeft) : undefined,
+    };
+  };
+
+  const absoluteImage = (image: string, origin: string) =>
+    image.startsWith('http') ? image : `${origin}${image.startsWith('/') ? '' : '/'}${image}`;
+
+  const formatDate = (iso?: string) =>
+    (iso ? new Date(iso) : new Date()).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+  const senderFirstName = senderAdminName.split(/\s+/)[0];
+
+  const buildTemplateData = (body: string, origin: string): EmailTemplateData => {
+    const storyImage = absoluteImage(activeStory.image, origin);
+    return {
+      storyTitle: attachStory ? activeStory.title : (headline || activeStory.title),
+      storyImage,
+      storyImageUrl: storyImage,
+      storyUrl: attachStory ? `${origin}/story/${activeStory.slug}` : origin,
+      storySlug: activeStory.slug,
+      storyLocation: activeStory.region || 'Nigeria',
+      storyEra: activeStory.period || activeStory.year?.toString() || 'Archive',
+      storyDuration: `${activeStory.readMinutes || 6} min`,
+      storyChapters: `${activeStory.chapters?.length || 5} chapters`,
+      chapters: Array.isArray(activeStory.chapters) && activeStory.chapters.length > 0
+        ? activeStory.chapters.map((c: any) => typeof c === 'string' ? c : (c?.title || c?.name || '')).filter(Boolean)
+        : undefined,
+      readMinutes: attachStory ? (activeStory.readMinutes?.toString() || '6') : '6',
+      category: attachStory ? (activeStory.categories?.[0] || 'Dispatch') : (requestCategory || 'Dispatch'),
+      headline: headline || activeStory.title,
+      bodyHtml: body,
+      replyContent: body,
+      customBody: body,
+      recipientName: MERGE_TAGS.name,
+      recipientEmail: MERGE_TAGS.email,
+      referralCode: MERGE_TAGS.referralCode,
+      referralUrl: MERGE_TAGS.referralUrl,
+      friendsCount: MERGE_TAGS.friendsCount,
+      tokensLeft: MERGE_TAGS.tokensLeft,
+      senderName: senderAdminName,
+      senderFullName: senderAdminName,
+      senderFirstName,
+      amountFormatted: financeAmount || undefined,
+      tokenCount,
+      priceFormatted: financeAmount || undefined,
+      receiptNumber: receiptNumber || undefined,
+      ctaText: ctaText || 'Read the Full Story →',
+      stories: activeMultiStories.map((st) => ({
+        title: st.title,
+        image: absoluteImage(st.image, origin),
+        url: `${origin}/story/${st.slug}`,
+        readMinutes: st.readMinutes,
+        category: st.categories?.[0] || 'Archive',
+        hook: st.hook || st.summary,
+        slug: st.slug,
+      })),
+      requestText: requestTopic || undefined,
+      requestTopic: requestTopic || undefined,
+      requestCategory: requestCategory || undefined,
+      requestId: selectedRequest ? selectedRequest.id.slice(-6).toUpperCase() : undefined,
+      voterCount: selectedRequest?.votes,
+      date: selectedRequest ? formatDate(selectedRequest.created_at) : undefined,
+      subject: subject || 'Towncrier Dispatch',
+      quotedMessage: replyToMessage?.content,
+      originalMessage: replyToMessage?.content,
+      quotedSubject: replyToMessage?.subject,
+      quotedDate: formatDate(replyToMessage?.createdAt),
+      originalDate: formatDate(replyToMessage?.createdAt),
+      quotedContext:
+        replyToMessage?.sourceContext ||
+        (replyToMessage?.messageType === 'email_reply' ? 'Email reply' : 'Direct contact'),
+      signature: 'The Towncrier Desk',
+    };
   };
 
   // Live Reactive HTML Preview
@@ -424,85 +548,10 @@ export function SendMessageModal({
       availableRecipients[0]?.email ||
       'reader@example.com';
 
-    const targetRecipient = availableRecipients.find((r) => r.email === previewEmail);
-    const previewName = targetRecipient?.name || previewEmail.split('@')[0] || 'Reader';
-
-    const processedBody = replaceVariables(bodyHtml, previewEmail);
-
-    const previewStoryImage = activeStory.image.startsWith('http')
-      ? activeStory.image
-      : `${currentOrigin}${activeStory.image.startsWith('/') ? '' : '/'}${activeStory.image}`;
-
-    const formattedStories = activeMultiStories.map((st) => ({
-      title: st.title,
-      image: st.image.startsWith('http')
-        ? st.image
-        : `${currentOrigin}${st.image.startsWith('/') ? '' : '/'}${st.image}`,
-      url: `${currentOrigin}/story/${st.slug}`,
-      readMinutes: st.readMinutes,
-      category: st.categories?.[0] || 'Archive',
-      hook: st.hook || st.summary,
-      slug: st.slug,
-    }));
-
-    const rawHtml = template.generateHtml({
-      storyTitle: attachStory ? activeStory.title : (headline || activeStory.title),
-      storyImage: previewStoryImage,
-      storyImageUrl: previewStoryImage,
-      storyUrl: attachStory ? `${currentOrigin}/story/${activeStory.slug}` : currentOrigin,
-      storySlug: activeStory.slug,
-      storyLocation: activeStory.region || 'Nigeria',
-      storyEra: activeStory.period || activeStory.year?.toString() || 'Archive',
-      storyDuration: `${activeStory.readMinutes || 6} min`,
-      storyChapters: `${activeStory.chapters?.length || 5} chapters`,
-      chapters: Array.isArray(activeStory.chapters) && activeStory.chapters.length > 0
-        ? activeStory.chapters.map((c: any) => typeof c === 'string' ? c : (c?.title || c?.name || '')).filter(Boolean)
-        : ['The Awakening', 'The Flashpoint', 'The Lasting Mark'],
-      readMinutes: attachStory ? (activeStory.readMinutes?.toString() || '6') : '6',
-      category: attachStory ? (activeStory.categories?.[0] || 'Dispatch') : (requestCategory || 'Dispatch'),
-      headline: headline || activeStory.title,
-      bodyHtml: processedBody,
-      replyContent: processedBody,
-      customBody: processedBody,
-      recipientName: previewName,
-      recipientEmail: previewEmail,
-      amountFormatted: financeAmount || '5,000',
-      tokenCount: tokenCount ?? 3,
-      tokensLeft: tokenCount ?? 3,
-      priceFormatted: financeAmount || '5,000',
-      receiptNumber: receiptNumber || `TC-PAY-${Date.now().toString(36).toUpperCase()}`,
-      ctaText: ctaText || 'Read the Full Story →',
-      stories: formattedStories,
-      requestText: requestTopic || headline || activeStory.title,
-      requestTopic: requestTopic || headline || activeStory.title,
-      requestCategory: requestCategory || 'Places',
-      requestId: requestId || 'R-1184',
-      referralCode: 'TOLU-DRUM',
-      friendsCount: 2,
-      voterCount: 312,
-      subject: subject || 'Towncrier Dispatch',
-      quotedMessage: replyToMessage?.content,
-      originalMessage: replyToMessage?.content,
-      quotedSubject: replyToMessage?.subject,
-      quotedDate: replyToMessage?.createdAt
-        ? new Date(replyToMessage.createdAt).toLocaleDateString(undefined, {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          })
-        : new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
-      originalDate: replyToMessage?.createdAt
-        ? new Date(replyToMessage.createdAt).toLocaleDateString(undefined, {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          })
-        : new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
-      quotedContext:
-        replyToMessage?.sourceContext ||
-        (replyToMessage?.messageType === 'email_reply' ? 'Email reply' : 'Direct contact'),
-      signature: 'The Towncrier Desk',
-    });
+    const rawHtml = fillMergeTags(
+      template.generateHtml(buildTemplateData(replaceVariables(bodyHtml), currentOrigin)),
+      previewValues(previewEmail, currentOrigin)
+    );
 
     const baseTag = `<base href="${currentOrigin}/" target="_blank">`;
     return rawHtml.replace(/<head>/i, `<head>${baseTag}`);
@@ -538,35 +587,24 @@ export function SendMessageModal({
     ],
   };
 
-  // Dispatch Action
+  // Dispatch Action: a reply goes out now, threaded on the reader's email; everything else is queued
+  // on the server, which sends one message per reader and skips anyone who unsubscribed.
   const handleSend = async () => {
     let recipientList: string[] = [];
-
-    if (sendMode === 'all') {
-      recipientList = activeSubscribersList
-        .map((r) => r.email)
-        .filter((em) => Boolean(em) && /^\S+@\S+\.\S+$/.test(em));
-
-      if (recipientList.length === 0) {
-        setFeedback({
-          type: 'error',
-          message: 'There are no active subscribers to send this to.',
-        });
-        return;
-      }
-    } else {
-      if (selectedEmails.length === 0) {
-        setFeedback({
-          type: 'error',
-          message: 'Please add at least one recipient.',
-        });
-        return;
-      }
+    if (isReplyMode || sendMode === 'individual') {
       recipientList = selectedEmails.filter((em) => /^\S+@\S+\.\S+$/.test(em));
       if (recipientList.length === 0) {
-        setFeedback({ type: 'error', message: "None of the selected addresses look like valid emails. Please check them." });
+        setFeedback({
+          type: 'error',
+          message: selectedEmails.length === 0
+            ? 'Please add at least one recipient.'
+            : "None of the selected addresses look like valid emails. Please check them.",
+        });
         return;
       }
+    } else if (activeSubscribersList.length === 0) {
+      setFeedback({ type: 'error', message: 'There are no active subscribers to send this to.' });
+      return;
     }
 
     if (!subject.trim()) {
@@ -578,160 +616,57 @@ export function SendMessageModal({
     setFeedback(null);
 
     try {
-      const template = currentTemplate;
-      let successCount = 0;
-      let lastError = '';
-
       const liveOrigin =
-        typeof window !== 'undefined' &&
-        window.location?.origin &&
-        !window.location.origin.includes('localhost')
+        typeof window !== 'undefined' && window.location?.origin && !window.location.origin.includes('localhost')
           ? window.location.origin
           : 'https://thetowncrier.fyi';
+      const template = currentTemplate;
+      const details = {
+        from,
+        subject,
+        attachments,
+        templateId: template.id,
+        templateName: template.name,
+        kind: template.category || 'dispatch',
+        adminName: senderAdminName,
+      };
 
-      const sendStoryImage = activeStory.image.startsWith('http')
-        ? activeStory.image
-        : `${liveOrigin}${activeStory.image.startsWith('/') ? '' : '/'}${activeStory.image}`;
+      const html = template.generateHtml(buildTemplateData(replaceVariables(bodyHtml), liveOrigin));
 
-      const formattedStories = activeMultiStories.map((st) => ({
-        title: st.title,
-        image: st.image.startsWith('http')
-          ? st.image
-          : `${liveOrigin}${st.image.startsWith('/') ? '' : '/'}${st.image}`,
-        url: `${liveOrigin}/story/${st.slug}`,
-        readMinutes: st.readMinutes,
-        category: st.categories?.[0] || 'Archive',
-        hook: st.hook || st.summary,
-        slug: st.slug,
-      }));
-
-      for (const recipientEmail of recipientList) {
-        const recipientName =
-          availableRecipients.find((r) => r.email === recipientEmail)?.name ||
-          recipientEmail.split('@')[0] ||
-          'Reader';
-
-        const processedBody = replaceVariables(bodyHtml, recipientEmail);
-
-        const personalizedHtml = template.generateHtml({
-          storyTitle: attachStory ? activeStory.title : (headline || activeStory.title),
-          storyImage: sendStoryImage,
-          storyImageUrl: sendStoryImage,
-          storyUrl: attachStory ? `${liveOrigin}/story/${activeStory.slug}` : liveOrigin,
-          storySlug: activeStory.slug,
-          storyLocation: activeStory.region || 'Nigeria',
-          storyEra: activeStory.period || activeStory.year?.toString() || 'Archive',
-          storyDuration: `${activeStory.readMinutes || 6} min`,
-          storyChapters: `${activeStory.chapters?.length || 5} chapters`,
-          readMinutes: attachStory ? (activeStory.readMinutes?.toString() || '6') : '6',
-          category: attachStory ? (activeStory.categories?.[0] || 'Dispatch') : (requestCategory || 'Dispatch'),
-          headline: headline || activeStory.title,
-          bodyHtml: processedBody,
-          replyContent: processedBody,
-          customBody: processedBody,
-          recipientName,
-          recipientEmail,
-          amountFormatted: financeAmount || '5,000',
-          tokenCount: tokenCount ?? 3,
-          tokensLeft: tokenCount ?? 3,
-          priceFormatted: financeAmount || '5,000',
-          receiptNumber: receiptNumber || `TC-PAY-${Date.now().toString(36).toUpperCase()}`,
-          ctaText: ctaText || 'Read the Full Story →',
-          stories: formattedStories,
-          requestText: requestTopic || headline || activeStory.title,
-          requestTopic: requestTopic || headline || activeStory.title,
-          requestCategory: requestCategory || 'Places',
-          requestId: requestId || 'R-1184',
-          referralCode: 'TOLU-DRUM',
-          friendsCount: 2,
-          voterCount: 312,
-          subject: subject || 'Towncrier Dispatch',
-          quotedMessage: replyToMessage?.content,
-          originalMessage: replyToMessage?.content,
-          quotedSubject: replyToMessage?.subject,
-          quotedDate: replyToMessage?.createdAt
-            ? new Date(replyToMessage.createdAt).toLocaleDateString(undefined, {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              })
-            : new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
-          originalDate: replyToMessage?.createdAt
-            ? new Date(replyToMessage.createdAt).toLocaleDateString(undefined, {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              })
-            : new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }),
-          quotedContext:
-            replyToMessage?.sourceContext ||
-            (replyToMessage?.messageType === 'email_reply' ? 'Email reply' : 'Direct contact'),
-          signature: 'The Towncrier Desk',
-        });
-
-        const res = await sendEmail({
-          to: [recipientEmail],
-          from,
-          subject,
-          html: personalizedHtml,
-          attachments,
-          templateId: template.id,
-          templateName: template.name,
-          kind: template.category || 'dispatch',
-          adminName: senderAdminName,
-          headers:
-            isReplyMode && replyToMessage?.id
-              ? {
-                  'In-Reply-To': `<${replyToMessage.id}@thetowncrier.fyi>`,
-                  References: `<${replyToMessage.id}@thetowncrier.fyi>`,
-                }
-              : undefined,
-        });
-
-        if (res.success) {
-          successCount++;
-        } else {
-          lastError = res.error || "We couldn't send this email.";
+      if (isReplyMode) {
+        const recipientEmail = recipientList[0];
+        const res = await sendEmail({ ...details, to: [recipientEmail], html, inReplyTo: replyToMessage?.id });
+        if (!res.success) {
+          setFeedback({ type: 'error', message: res.error || "We couldn't send this email. Please try again." });
+          return;
         }
-      }
-
-      if (successCount === recipientList.length) {
-        if (onSentReply) {
-          onSentReply({
-            subject,
-            body_html: bodyHtml,
-            template_id: selectedTemplateId,
-          });
-        }
-        setFeedback({
-          type: 'success',
-          message: isReplyMode
-            ? `Reply sent to ${recipientList[0]}. It's saved in the Inbox thread.`
-            : `Email sent to ${successCount} recipient${
-                successCount > 1 ? 's' : ''
-              }.`,
-        });
+        onSentReply?.({ subject, body_html: bodyHtml, template_id: selectedTemplateId });
+        setFeedback({ type: 'success', message: `Reply sent to ${recipientEmail}. It's saved in the Inbox thread.` });
         setTimeout(() => onClose(), 2000);
-      } else if (successCount > 0) {
-        if (onSentReply) {
-          onSentReply({
-            subject,
-            body_html: bodyHtml,
-            template_id: selectedTemplateId,
-          });
-        }
-        setFeedback({
-          type: 'success',
-          message: `Sent to ${successCount} of ${recipientList.length} recipients. The rest didn't go through: ${lastError}`,
-        });
-      } else {
-        setFeedback({
-          type: 'error',
-          message:
-            lastError ||
-            "We couldn't send this email. Please try again.",
-        });
+        return;
       }
+
+      const res = await queueBroadcast(
+        sendMode === 'all'
+          ? { ...details, html, audience: 'subscribers' }
+          : { ...details, html, recipients: recipientList }
+      );
+      if (!res.success) {
+        setFeedback({ type: 'error', message: res.error || "We couldn't queue this email. Please try again." });
+        return;
+      }
+      if (res.queued === 0) {
+        setFeedback({ type: 'error', message: 'Nobody to send this to: everyone you picked has unsubscribed.' });
+        return;
+      }
+      const skipped = sendMode === 'individual' ? recipientList.length - res.queued : 0;
+      setFeedback({
+        type: 'success',
+        message:
+          `Queued for ${res.queued} reader${res.queued === 1 ? '' : 's'}. Each gets their own copy; follow it in the Outbox.` +
+          (skipped > 0 ? ` ${skipped} left out because they unsubscribed.` : ''),
+      });
+      setTimeout(() => onClose(), 2500);
     } catch (err: any) {
       setFeedback({
         type: 'error',
@@ -753,33 +688,15 @@ export function SendMessageModal({
 
   // Real Email HTML Preview for each Template Card
   const getTemplateSampleHtml = (tmpl: EmailTemplate) => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://thetowncrier.fyi';
+    const sampleEmail = selectedEmails[0] || availableRecipients[0]?.email || 'reader@example.com';
     try {
-      return tmpl.generateHtml({
-        storyTitle: 'The Night Freedom Arrived in Lagos',
-        storyImage: 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=600&auto=format&fit=crop&q=80',
-        storyImageUrl: 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=600&auto=format&fit=crop&q=80',
-        headline: 'The Night Freedom Arrived in Lagos',
-        customBody: '<p>A cultural piece crafted in Towncrier Studio. Stories that echo across generations, right in your inbox.</p>',
-        bodyHtml: '<p>A cultural piece crafted in Towncrier Studio. Stories that echo across generations, right in your inbox.</p>',
-        replyContent: '<p>Thank you for writing to the Towncrier editorial desk. We have reviewed your query and wanted to share direct feedback from our research archive.</p>',
-        recipientName: 'Reader',
-        recipientEmail: 'reader@example.com',
-        amountFormatted: '5,000',
-        tokenCount: 3,
-        tokensLeft: 3,
-        priceFormatted: '5,000',
-        receiptNumber: 'TC-PAY-DEMO',
-        ctaText: 'Read the Full Story →',
-        requestTopic: 'Queen Amina of Zazzau',
-        requestCategory: 'Historical Kingdoms',
-        requestId: 'R-1184',
-        referralCode: 'TOLU-DRUM',
-        friendsCount: 2,
-        voterCount: 312,
-        subject: tmpl.name,
-      });
+      return fillMergeTags(
+        tmpl.generateHtml(buildTemplateData(replaceVariables(bodyHtml), origin)),
+        previewValues(sampleEmail, origin)
+      );
     } catch {
-      return `<html><body style="background:#0F131C;color:#fff;display:flex;align-items:center;justify-content:center;font-family:sans-serif;height:100vh;"><h3>${tmpl.name}</h3></body></html>`;
+      return `<html><body style="background:#0F131C;color:#fff;display:flex;align-items:center;justify-content:center;font-family:sans-serif;height:100vh;"><h3>${escapeHtml(tmpl.name)}</h3></body></html>`;
     }
   };
 
@@ -1341,6 +1258,24 @@ export function SendMessageModal({
                       <label className="text-xs font-bold uppercase tracking-wider text-white/70">
                         Receipt & Transaction Parameters:
                       </label>
+                      {donations.length > 0 && (
+                        <div>
+                          <label htmlFor="compose-donation" className="text-[11px] font-semibold text-white/60">Donation</label>
+                          <select
+                            id="compose-donation"
+                            value={selectedDonationId}
+                            onChange={(e) => chooseDonation(e.target.value)}
+                            className="w-full rounded-xl bg-[#161F30] border border-white/10 px-3 py-1.5 text-xs font-semibold text-white focus:border-crier"
+                          >
+                            <option value="">No donation picked</option>
+                            {donations.map((d) => (
+                              <option key={d.id} value={d.id}>
+                                {(d.email || 'Anonymous')} · ₦{Number(d.amount).toLocaleString()} · {formatDate(d.created_at)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                           <label className="text-[11px] font-semibold text-white/60">Amount (NGN)</label>
@@ -1356,8 +1291,9 @@ export function SendMessageModal({
                           <label className="text-[11px] font-semibold text-white/60">Tokens Loaded</label>
                           <input
                             type="number"
-                            value={tokenCount}
-                            onChange={(e) => setTokenCount(Number(e.target.value))}
+                            min={1}
+                            value={tokenCount ?? ''}
+                            onChange={(e) => setTokenCount(e.target.value ? Number(e.target.value) : undefined)}
                             className="w-full rounded-xl bg-[#161F30] border border-white/10 px-3 py-1.5 text-xs font-semibold text-white focus:border-crier"
                           />
                         </div>
@@ -1392,13 +1328,20 @@ export function SendMessageModal({
                           />
                         </div>
                         <div>
-                          <label className="text-[11px] font-semibold text-white/60">Tracking ID</label>
-                          <input
-                            type="text"
+                          <label htmlFor="compose-request" className="text-[11px] font-semibold text-white/60">Story request</label>
+                          <select
+                            id="compose-request"
                             value={requestId}
-                            onChange={(e) => setRequestId(e.target.value)}
+                            onChange={(e) => chooseRequest(e.target.value)}
                             className="w-full rounded-xl bg-[#161F30] border border-white/10 px-3 py-1.5 text-xs font-semibold text-white focus:border-crier"
-                          />
+                          >
+                            <option value="">None picked</option>
+                            {storyRequests.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.topic.slice(0, 40)} · {r.votes} vote{r.votes === 1 ? '' : 's'}
+                              </option>
+                            ))}
+                          </select>
                         </div>
                       </div>
                     </div>

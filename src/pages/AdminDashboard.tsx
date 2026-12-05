@@ -48,8 +48,9 @@ import { SendMessageModal } from '../components/admin/SendMessageModal';
 import {
   sendAdminInviteEmail,
   sendBillingActionEmail,
-  sendStoryLaunchNewsletterToSubscribers,
+  buildStoryLaunchNewsletter,
   sendStoryPublishedEmail,
+  type StoryNewsletter,
 } from '../lib/email';
 import { Story } from '../types/story';
 import { ALL_SOUNDSCAPES, SoundscapeId, getRandomSoundscape } from '../utils/soundscapes';
@@ -91,7 +92,6 @@ import {
   updateStoryStatus,
   updateDonationStatus,
   getOutboxEmails,
-  recordOutboxEmail,
   deleteOutboxEmail,
   OutboxEmailRecord,
   getAllUsersForAdmin,
@@ -856,8 +856,15 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
     addCustomStory(updated);
   };
 
-  const handlePublishFromStudio = async (publishedStory: Story) => {
+  /** The one way an editorial story is published: save it, then publish (and queue its newsletter once). */
+  const publishEditorialStory = async (story: Story, newsletter?: StoryNewsletter): Promise<boolean> => {
+    if (!(await syncEditorialStoryToDb(story, 'published'))) return false;
+    return setUserStoryStatusInDb(story.slug, 'published', newsletter);
+  };
+
+  const handlePublishFromStudio = async (publishedStory: Story, newsletter?: StoryNewsletter): Promise<boolean> => {
     const updated = { ...publishedStory, status: 'published' as const, draft: false };
+    if (!(await publishEditorialStory(updated, newsletter))) return false;
     setStoriesList((prev) => {
       const exists = prev.some((s) => s.slug === updated.slug);
       if (exists) {
@@ -876,6 +883,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
     }
 
     setStudioEditorStory(updated);
+    return true;
   };
 
   // Inbox Action Handlers
@@ -1278,7 +1286,21 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
         ...targetStory,
         status: 'published' as const,
       };
-      await syncEditorialStoryToDb(publishedTarget, 'published');
+      const newsletter = broadcastNewsletterOnPublish
+        ? buildStoryLaunchNewsletter({
+            storyTitle: targetStory.title,
+            storySubtitle: targetStory.hook || targetStory.summary,
+            storyDuration: `${targetStory.readMinutes || 3} min`,
+            storyChapters: `${targetStory.chapters?.length || 4} chapters`,
+            storySlug: targetStory.slug,
+            storyImageUrl: targetStory.image,
+            drumQuote: (targetStory as any).quote?.text,
+          })
+        : undefined;
+      if (!(await publishEditorialStory(publishedTarget, newsletter))) {
+        setPublishFeedbackMsg(`We couldn't publish "${targetStory.title}". Nothing was emailed. Please try again.`);
+        return;
+      }
 
       // If this editorial story originated from a user request, update request status & automatically email requester
       const reqId = (targetStory as any).requestId;
@@ -1299,45 +1321,17 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
             storyChapters: `${targetStory.chapters?.length || 4} chapters`,
             storyImageUrl: targetStory.image,
             storySlug: targetStory.slug,
-            requestId: reqId || 'R-COMMUNITY',
+            requestId: String(reqId).slice(-6).toUpperCase(),
+            voterCount: requests.find((r) => r.id === reqId)?.votes,
           });
         } catch (reqMailErr) {
           console.warn('Could not dispatch requester notification email:', reqMailErr);
         }
       }
 
-      let sentSubscribers = 0;
-      if (broadcastNewsletterOnPublish) {
-        try {
-          const subs = await getSubscribers();
-          const activeEmails = subs
-            .filter((s) => s.status === 'active' || !s.status)
-            .map((s) => s.email)
-            .filter(Boolean);
-
-          if (activeEmails.length > 0) {
-            const res = await sendStoryLaunchNewsletterToSubscribers({
-              subscribers: activeEmails,
-              storyTitle: targetStory.title,
-              storySubtitle: targetStory.hook || targetStory.summary,
-              storyDuration: `${targetStory.readMinutes || 3} min`,
-              storyChapters: `${targetStory.chapters?.length || 4} chapters`,
-              storySlug: targetStory.slug,
-              storyImageUrl: targetStory.image,
-              drumQuote: (targetStory as any).quote?.text,
-            });
-            if (res.success) {
-              sentSubscribers = res.sentCount;
-            }
-          }
-        } catch (mailErr) {
-          console.warn('Could not broadcast newsletter to subscribers:', mailErr);
-        }
-      }
-
       setPublishFeedbackMsg(
-        broadcastNewsletterOnPublish && sentSubscribers > 0
-          ? `"${targetStory.title}" is published. Newsletter sent to ${sentSubscribers} subscriber${sentSubscribers === 1 ? '' : 's'}.`
+        newsletter
+          ? `"${targetStory.title}" is published. Its newsletter is queued for active subscribers (once per story).`
           : `"${targetStory.title}" is published.`
       );
       setPublishConfirmStory(null);
@@ -1532,62 +1526,30 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
   };
 
   // All recipients combined across all tabs for top-bar general broadcast
+  // Everyone the admin can pick as a recipient. Only newsletter subscribers carry a subscription status;
+  // readers, requesters and donors are never counted as subscribers (C13).
   const allRecipientsCombined = useMemo(() => {
-    const map = new Map<string, { email: string; name: string; status?: 'active' | 'inactive' | 'unsubscribed'; context?: Record<string, string> }>();
-    adminUsers.forEach((u) => {
-      if (u?.email) {
-        map.set(u.email.toLowerCase(), {
-          email: u.email,
-          name: u.name || u.email.split('@')[0],
-          status: 'active',
-          context: {
-            referralCode: u.referral_code || '',
-            tokens: (((u as any).tokens_balance ?? (u as any).token_balance ?? 2)).toString(),
-          },
-        });
-      }
-    });
-    subscribers.forEach((s) => {
-      if (s?.email && !map.has(s.email.toLowerCase())) {
-        map.set(s.email.toLowerCase(), { email: s.email, name: s.email.split('@')[0] || 'Reader', status: s.status || 'active' });
-      }
-    });
-    inboxMessages.forEach((m) => {
-      if (m.sender_email && !map.has(m.sender_email.toLowerCase())) {
-        map.set(m.sender_email.toLowerCase(), { email: m.sender_email, name: m.sender_name || m.sender_email.split('@')[0] || 'Reader', status: 'active' });
-      }
-    });
-    requests.forEach((r) => {
-      if (r.email) {
-        const existing = map.get(r.email.toLowerCase());
-        const name = existing?.name || r.email.split('@')[0] || 'Story Patron';
-        map.set(r.email.toLowerCase(), {
-          email: r.email,
-          name,
-          status: 'active',
-          context: {
-            topic: r.topic || '',
-            category: r.category || '',
-            requestId: r.id || '',
-          },
-        });
-      }
-    });
-    donations.forEach((d) => {
-      if (d.email) {
-        const existing = map.get(d.email.toLowerCase());
-        const name = existing?.name || d.email.split('@')[0] || 'Towncrier Patron';
-        map.set(d.email.toLowerCase(), {
-          email: d.email,
-          name,
-          status: 'active',
-          context: {
-            amount: (d.amount || 5000).toLocaleString(),
-            paymentRef: d.payment_ref || '',
-          },
-        });
-      }
-    });
+    const subscriptionStatus = new Map(subscribers.map((s) => [s.email.toLowerCase(), s.status || 'active']));
+    const map = new Map<string, { email: string; name: string; isSubscriber: boolean; status?: 'active' | 'inactive' | 'unsubscribed'; referralCode?: string; friendsCount?: number; tokensLeft?: number }>();
+    const add = (email: string | undefined | null, name?: string | null, account?: AdminUserProfile) => {
+      if (!email) return;
+      const key = email.toLowerCase();
+      if (map.has(key)) return;
+      map.set(key, {
+        email,
+        name: name || email.split('@')[0] || 'Reader',
+        isSubscriber: subscriptionStatus.has(key),
+        status: subscriptionStatus.get(key) as 'active' | 'inactive' | 'unsubscribed' | undefined,
+        referralCode: account?.referral_code || undefined,
+        friendsCount: account?.referrals_count,
+        tokensLeft: account?.token_balance,
+      });
+    };
+    adminUsers.forEach((u) => add(u?.email, u?.name, u));
+    subscribers.forEach((s) => add(s?.email));
+    inboxMessages.forEach((m) => add(m.sender_email, m.sender_name));
+    requests.forEach((r) => add(r.email));
+    donations.forEach((d) => add(d.email));
     return Array.from(map.values());
   }, [adminUsers, subscribers, inboxMessages, requests, donations]);
 
@@ -4548,8 +4510,20 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                       .map((item) => (
                         <tr key={item.id} onClick={() => setSelectedOutboxEmail(item)} className="cursor-pointer hover:bg-white/[0.05] transition-colors">
                           <td className="px-5 py-3.5">
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-mono font-semibold text-emerald-400">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-mono font-semibold ${
+                                item.status === 'failed'
+                                  ? 'bg-red-500/10 text-red-400'
+                                  : item.status === 'queued'
+                                    ? 'bg-amber-500/10 text-amber-300'
+                                    : 'bg-emerald-500/10 text-emerald-400'
+                              }`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  item.status === 'failed' ? 'bg-red-400' : item.status === 'queued' ? 'bg-amber-300' : 'bg-emerald-400'
+                                }`}
+                              />
                               {item.status || 'sent'}
                             </span>
                           </td>
@@ -4749,13 +4723,23 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                               ? 'text-emerald-400'
                               : selectedOutboxEmail.status === 'failed'
                                 ? 'text-red-400'
-                                : 'text-canvas/70'
+                                : selectedOutboxEmail.status === 'queued'
+                                  ? 'text-amber-300'
+                                  : 'text-canvas/70'
                           }`}
                         >
                           {selectedOutboxEmail.status}
+                          {(selectedOutboxEmail.attempts ?? 0) > 1 && ` · ${selectedOutboxEmail.attempts} tries`}
                         </p>
                       </div>
                     </div>
+
+                    {selectedOutboxEmail.error && (
+                      <p role="alert" className="rounded-2xl bg-red-500/10 border border-red-500/20 p-3 text-xs text-red-300">
+                        {selectedOutboxEmail.status === 'queued' ? 'Last try failed, will retry: ' : ''}
+                        {selectedOutboxEmail.error}
+                      </p>
+                    )}
 
                     {selectedOutboxEmail.body_preview && (
                       <div>
@@ -5009,7 +4993,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                     Send newsletter to all active subscribers
                   </span>
                   <p className="text-[11px] text-canvas/60 mt-1 leading-snug">
-                    Sends the <em>"Drum roll, please: {publishConfirmStory.title} is live"</em> newsletter to every active subscriber.
+                    Sends the <em>"Drum roll, please: {publishConfirmStory.title} is live"</em> newsletter to every active subscriber. A story&apos;s newsletter only ever goes out once.
                   </p>
                 </div>
               </label>
@@ -5422,6 +5406,8 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
         defaultRecipient={modalRecipient}
         defaultCategory={modalCategory}
         availableRecipients={allRecipientsCombined}
+        storyRequests={requests}
+        donations={donations}
         senderAdminName={adminName || currentAdminObj?.name || (adminEmail ? adminEmail.split('@')[0] : 'Towncrier Editor')}
       />
 
@@ -5447,6 +5433,8 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
             createdAt: replyTargetMessage.created_at,
           }}
           availableRecipients={allRecipientsCombined}
+          storyRequests={requests}
+          donations={donations}
           onSentReply={async (reply) => {
             const updated = await appendInboxReply(replyTargetMessage, {
               admin_name: adminEmail ? adminEmail.split('@')[0] : 'Towncrier Editor',
