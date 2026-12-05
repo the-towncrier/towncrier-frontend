@@ -1,11 +1,12 @@
 // Towncrier Premium Email Templates (Batch 3)
 // Pixel-accurate implementation of user designs:
-// 11. Curated Shelf: "Four stories that sound fake (they're not)" / "Wait... What?"
-// 12. Reading Reminder / Incomplete Story: "You missed a beat, Tolu."
+// 11. Curated Shelf: "Stories that sound fake (they're not)" / "Wait... What?"
+// 12. Reading Reminder: "You missed a beat, [name]."
 // 13. AI Studio Generation Ready: "Your story is ready. Hot off the drum."
-// 14. Major Story Launch: "Drum roll, please: FESTAC '77 is live"
+// 14. Major Story Launch: "Drum roll, please: [story] is live"
 
 import { EmailTemplateData } from './email';
+import { optional } from './emailMerge';
 
 const FONT_HEAD = `
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -49,7 +50,8 @@ function renderStandardFooter(theme: 'light' | 'dark' = 'light', customReason?: 
   const origin = typeof window !== 'undefined' && window.location?.origin && !window.location.origin.includes('localhost')
     ? window.location.origin
     : 'https://thetowncrier.fyi';
-  const unsubUrl = recipientEmail ? `${origin}/unsubscribe?email=${encodeURIComponent(recipientEmail)}` : `${origin}/unsubscribe`;
+  // The server fills this per reader with a signed link.
+  const unsubUrl = '{{unsubscribe_url}}';
 
   const rawReason = customReason || "You're getting this because you signed up for Towncrier stories. Visit website · Unsubscribe<br>Towncrier, 14 Broad Street, Lagos Island, Nigeria";
   const reasonText = rawReason
@@ -79,7 +81,7 @@ function renderStandardFooter(theme: 'light' | 'dark' = 'light', customReason?: 
 }
 
 // ============================================================================
-// 11. Curated Shelf: "Four stories that sound fake (they're not)"
+// 11. Curated Shelf: "Stories that sound fake (they're not)"
 // ============================================================================
 export interface TheWeirdShelfEmailData extends EmailTemplateData {
   recipientName?: string;
@@ -89,7 +91,9 @@ export interface TheWeirdShelfEmailData extends EmailTemplateData {
 
 export function generateTheWeirdShelfHtml(data: TheWeirdShelfEmailData): string {
   const origin = resolveOrigin();
-  const shelfCount = data.countInShelf || 11;
+  const shelf = (data.stories || []).slice(0, 4);
+  const shelfCount = data.countInShelf;
+  const storiesLabel = shelf.length ? `${shelf.length === 1 ? 'A story' : `${shelf.length} stories`}` : 'Stories';
 
   return `
 <!DOCTYPE html>
@@ -97,7 +101,7 @@ export function generateTheWeirdShelfHtml(data: TheWeirdShelfEmailData): string 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Four stories that sound fake (they’re not)</title>
+  <title>${storiesLabel} that sound fake (they’re not)</title>
   ${FONT_HEAD}
 </head>
 <body style="margin: 0; padding: 0; background-color: #e2e8f0; font-family: ${SANS}; -webkit-font-smoothing: antialiased;">
@@ -137,95 +141,36 @@ export function generateTheWeirdShelfHtml(data: TheWeirdShelfEmailData): string 
 
               <!-- Subtitle -->
               <p style="margin: 0 0 28px 0; font-family: ${SANS}; font-size: 14px; line-height: 1.55; color: #475569;">
-                Four stories from the archive that sound completely made up. Every one is documented.
+                ${storiesLabel} from the archive that sound${shelf.length === 1 ? 's' : ''} completely made up. Every one is documented.
               </p>
 
-              <!-- 2x2 Grid of 4 Stories -->
+              ${shelf.length ? `<!-- 2x2 Grid of up to 4 real stories -->
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 28px;">
-                <!-- Row 1: The Emu War & The Dancing Plague -->
-                <tr>
-                  <!-- Card 1 -->
-                  <td width="50%" style="padding-right: 8px; padding-bottom: 20px; vertical-align: top;">
-                    <a href="${origin}/story/the-emu-war" style="text-decoration: none; color: inherit; display: block;">
+                ${[shelf.slice(0, 2), shelf.slice(2, 4)].filter((row) => row.length).map((row, r) => `<tr>
+                  ${row.map((st, c) => `<td width="50%" style="${c === 0 ? 'padding-right: 8px;' : 'padding-left: 8px;'}${r === 0 ? ' padding-bottom: 20px;' : ''} vertical-align: top;">
+                    <a href="${st.url}" style="text-decoration: none; color: inherit; display: block;">
                       <div style="position: relative; border-radius: 14px; overflow: hidden; height: 140px; background: #e2e8f0; margin-bottom: 10px;">
-                        <img src="https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=400&auto=format&fit=crop&q=80" alt="The Emu War" style="width: 100%; height: 100%; object-fit: cover; display: block;" />
+                        ${st.image ? `<img src="${st.image}" alt="${st.title}" style="width: 100%; height: 100%; object-fit: cover; display: block;" />` : ''}
                         <div style="position: absolute; top: 10px; left: 10px; width: 22px; height: 22px; border-radius: 999px; background: #ffffff; color: #09090b; font-family: ${SANS}; font-size: 12px; font-weight: 800; text-align: center; line-height: 22px; box-shadow: 0 2px 4px rgba(0,0,0,0.15);">
-                          1
+                          ${r * 2 + c + 1}
                         </div>
                       </div>
                       <div style="font-family: ${SANS}; font-size: 14.5px; font-weight: 800; color: #09090b; line-height: 1.2;">
-                        The Emu War
+                        ${st.title}
                       </div>
-                      <div style="font-family: ${MONO}; font-size: 11px; color: #64748b; margin-top: 3px;">
-                        Australia · 1932
-                      </div>
+                      ${st.category || st.readMinutes ? `<div style="font-family: ${MONO}; font-size: 11px; color: #64748b; margin-top: 3px;">
+                        ${[st.category, st.readMinutes ? `${st.readMinutes} min` : ''].filter(Boolean).join(' · ')}
+                      </div>` : ''}
                     </a>
-                  </td>
-
-                  <!-- Card 2 -->
-                  <td width="50%" style="padding-left: 8px; padding-bottom: 20px; vertical-align: top;">
-                    <a href="${origin}/story/the-dancing-plague" style="text-decoration: none; color: inherit; display: block;">
-                      <div style="position: relative; border-radius: 14px; overflow: hidden; height: 140px; background: #e2e8f0; margin-bottom: 10px;">
-                        <img src="https://images.unsplash.com/photo-1582562124811-c09040d0a901?w=400&auto=format&fit=crop&q=80" alt="The Dancing Plague" style="width: 100%; height: 100%; object-fit: cover; display: block;" />
-                        <div style="position: absolute; top: 10px; left: 10px; width: 22px; height: 22px; border-radius: 999px; background: #ffffff; color: #09090b; font-family: ${SANS}; font-size: 12px; font-weight: 800; text-align: center; line-height: 22px; box-shadow: 0 2px 4px rgba(0,0,0,0.15);">
-                          2
-                        </div>
-                      </div>
-                      <div style="font-family: ${SANS}; font-size: 14.5px; font-weight: 800; color: #09090b; line-height: 1.2;">
-                        The Dancing Plague
-                      </div>
-                      <div style="font-family: ${MONO}; font-size: 11px; color: #64748b; margin-top: 3px;">
-                        Strasbourg · 1518
-                      </div>
-                    </a>
-                  </td>
-                </tr>
-
-                <!-- Row 2: The Molasses Flood & Keep Right Day -->
-                <tr>
-                  <!-- Card 3 -->
-                  <td width="50%" style="padding-right: 8px; vertical-align: top;">
-                    <a href="${origin}/story/the-molasses-flood" style="text-decoration: none; color: inherit; display: block;">
-                      <div style="position: relative; border-radius: 14px; overflow: hidden; height: 140px; background: #e2e8f0; margin-bottom: 10px;">
-                        <img src="https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=400&auto=format&fit=crop&q=80" alt="The Molasses Flood" style="width: 100%; height: 100%; object-fit: cover; display: block;" />
-                        <div style="position: absolute; top: 10px; left: 10px; width: 22px; height: 22px; border-radius: 999px; background: #ffffff; color: #09090b; font-family: ${SANS}; font-size: 12px; font-weight: 800; text-align: center; line-height: 22px; box-shadow: 0 2px 4px rgba(0,0,0,0.15);">
-                          3
-                        </div>
-                      </div>
-                      <div style="font-family: ${SANS}; font-size: 14.5px; font-weight: 800; color: #09090b; line-height: 1.2;">
-                        The Molasses Flood
-                      </div>
-                      <div style="font-family: ${MONO}; font-size: 11px; color: #64748b; margin-top: 3px;">
-                        Boston · 1919
-                      </div>
-                    </a>
-                  </td>
-
-                  <!-- Card 4 -->
-                  <td width="50%" style="padding-left: 8px; vertical-align: top;">
-                    <a href="${origin}/story/nigeria-switched-road-sides-1972" style="text-decoration: none; color: inherit; display: block;">
-                      <div style="position: relative; border-radius: 14px; overflow: hidden; height: 140px; background: #e2e8f0; margin-bottom: 10px;">
-                        <img src="https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=400&auto=format&fit=crop&q=80" alt="Keep Right Day" style="width: 100%; height: 100%; object-fit: cover; display: block;" />
-                        <div style="position: absolute; top: 10px; left: 10px; width: 22px; height: 22px; border-radius: 999px; background: #ffffff; color: #09090b; font-family: ${SANS}; font-size: 12px; font-weight: 800; text-align: center; line-height: 22px; box-shadow: 0 2px 4px rgba(0,0,0,0.15);">
-                          4
-                        </div>
-                      </div>
-                      <div style="font-family: ${SANS}; font-size: 14.5px; font-weight: 800; color: #09090b; line-height: 1.2;">
-                        Keep Right Day
-                      </div>
-                      <div style="font-family: ${MONO}; font-size: 11px; color: #64748b; margin-top: 3px;">
-                        Nigeria · 1972
-                      </div>
-                    </a>
-                  </td>
-                </tr>
-              </table>
+                  </td>`).join('')}
+                </tr>`).join('')}
+              </table>` : ''}
 
               <!-- Bottom Callout Banner -->
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #4f46e5; border-radius: 18px; padding: 18px 24px; margin-bottom: 20px;">
                 <tr>
                   <td style="font-family: ${SANS}; font-size: 16px; font-weight: 800; color: #ffffff;">
-                    The full weird shelf has ${shelfCount} more.
+                    ${shelfCount ? `The full weird shelf has ${shelfCount} stories.` : 'There’s more on the weird shelf.'}
                   </td>
                   <td align="right">
                     <a href="${origin}/" style="display: inline-block; background-color: #09090b; color: #ffffff; font-family: ${SANS}; font-size: 13.5px; font-weight: 700; text-decoration: none; padding: 10px 20px; border-radius: 9999px; white-space: nowrap;">
@@ -249,7 +194,7 @@ export function generateTheWeirdShelfHtml(data: TheWeirdShelfEmailData): string 
 }
 
 // ============================================================================
-// 12. Reading Reminder / Incomplete Story: "You missed a beat, Tolu."
+// 12. Reading Reminder: "You missed a beat, [name]."
 // ============================================================================
 export interface YouMissedABeatEmailData extends EmailTemplateData {
   recipientName?: string;
@@ -264,12 +209,11 @@ export interface YouMissedABeatEmailData extends EmailTemplateData {
 export function generateYouMissedABeatHtml(data: YouMissedABeatEmailData): string {
   const origin = resolveOrigin();
   const name = data.recipientName || 'Reader';
-  const title = data.storyTitle || data.headline || 'The Aba Women’s War';
-  const era = data.storyEra || 'Nov – Dec 1929';
-  const region = data.storyRegion || data.category || 'Southeast Nigeria';
-  const slug = data.storySlug || 'aba-women-riot-1929';
-  const note = data.bodyHtml || data.unfinishedNote || 'You were right in the middle of something good. Gangan kept your spot warm.';
-  const storyImg = data.storyImageUrl || data.storyImage || `${origin}/images/aba_protest.jpg`;
+  const title = data.storyTitle || data.headline;
+  const eraRegion = [data.storyEra, data.storyRegion || data.category].filter(Boolean).join(' · ');
+  const storyUrl = data.storyUrl || (data.storySlug ? `${origin}/story/${data.storySlug}` : `${origin}/stories`);
+  const note = data.bodyHtml || data.unfinishedNote || 'A story we think you’ll like.';
+  const storyImg = data.storyImageUrl || data.storyImage;
 
   return `
 <!DOCTYPE html>
@@ -306,35 +250,30 @@ export function generateYouMissedABeatHtml(data: YouMissedABeatEmailData): strin
                 ${note}
               </div>
 
-              <!-- Featured Story Preview Card -->
+              ${title ? `<!-- Featured Story Preview Card -->
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #171b26; border-radius: 18px; overflow: hidden; border: 1px solid #272c3d; margin-bottom: 24px;">
                 <tr>
                   <td style="padding: 0;">
-                    <div style="height: 220px; overflow: hidden; background: #1e2230;">
-                      <img src="${storyImg}" alt="${title}" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1488521787991-ed7bbaae773c?w=600&auto=format&fit=crop&q=80';" />
-                    </div>
+                    ${storyImg ? `<div style="height: 220px; overflow: hidden; background: #1e2230;">
+                      <img src="${storyImg}" alt="${title}" style="width: 100%; height: 100%; object-fit: cover; display: block;" />
+                    </div>` : ''}
                     <div style="padding: 20px 24px;">
-                      <div style="font-family: ${MONO}; font-size: 11px; font-weight: 600; color: #60a5fa; letter-spacing: 0.04em; margin-bottom: 6px;">
-                        ${era} · ${region}
-                      </div>
+                      ${eraRegion ? `<div style="font-family: ${MONO}; font-size: 11px; font-weight: 600; color: #60a5fa; letter-spacing: 0.04em; margin-bottom: 6px;">
+                        ${eraRegion}
+                      </div>` : ''}
                       <div style="font-family: ${SANS}; font-size: 22px; font-weight: 900; color: #ffffff; letter-spacing: -0.03em;">
                         ${title}
                       </div>
                     </div>
                   </td>
                 </tr>
-              </table>
+              </table>` : ''}
 
               <!-- Primary CTA Button -->
               <div style="text-align: center; margin-bottom: 14px;">
-                <a href="${origin}/story/${slug}" style="display: block; background-color: #f1f5f9; color: #090a0f; font-family: ${SANS}; font-size: 14.5px; font-weight: 800; text-decoration: none; padding: 14px 28px; border-radius: 9999px;">
+                <a href="${storyUrl}" style="display: block; background-color: #f1f5f9; color: #090a0f; font-family: ${SANS}; font-size: 14.5px; font-weight: 800; text-decoration: none; padding: 14px 28px; border-radius: 9999px;">
                   Read story &rarr;
                 </a>
-              </div>
-
-              <!-- Microcopy -->
-              <div style="text-align: center; font-family: ${SANS}; font-size: 12px; color: #64748b; margin-bottom: 24px;">
-                Your spot is saved. Gangan kept it warm.
               </div>
 
               <!-- Footer -->
@@ -359,37 +298,30 @@ export interface AiStudioStoryReadyEmailData extends EmailTemplateData {
   storyTitle?: string;
   storySlug?: string;
   chapters?: string[];
-  tokensLeft?: number;
+  tokensLeft?: number | string;
   storyImageUrl?: string;
   storyId?: string;
 }
 
 export function generateAiStudioStoryReadyHtml(data: AiStudioStoryReadyEmailData): string {
   const origin = resolveOrigin();
-  const promptText = (data.storyPrompt || data.headline || 'Historical Archive').trim();
-  const title = (data.storyTitle || data.headline || 'Your Generated Story').trim();
-  const tokensLeft = typeof data.tokensLeft === 'number' ? data.tokensLeft : 9;
+  const promptText = (data.storyPrompt || data.headline || '').trim();
+  const title = (data.storyTitle || data.headline || 'Your story').trim();
+  const tokensLeft = data.tokensLeft;
+  const coverImg = data.storyImageUrl || data.storyImage;
   const targetUrl = data.storySlug
     ? `${origin}/story/${data.storySlug}`
     : (data.storyId ? `${origin}/story/${data.storyId}` : `${origin}/studio`);
 
   // Robust chapter normalization - ensure no undefined or empty values leak into the HTML
   const rawChapters = Array.isArray(data.chapters) ? data.chapters : [];
-  let cleanChapters = rawChapters
+  const cleanChapters = rawChapters
     .map((ch: any) => {
       if (typeof ch === 'string') return ch.trim();
       if (ch && typeof ch === 'object') return (ch.title || ch.name || ch.kicker || '').trim();
       return '';
     })
     .filter((ch: string) => Boolean(ch) && ch !== 'undefined' && ch.toLowerCase() !== 'undefined');
-
-  if (cleanChapters.length === 0) {
-    cleanChapters = [
-      'The Awakening & Conviction',
-      'The Flashpoint & Struggle',
-      'The Lasting Mark & Echoes',
-    ];
-  }
 
   // Determine layout: if > 3 chapters, use balanced 2-column; otherwise clean single-column
   const isMultiCol = cleanChapters.length > 3;
@@ -446,10 +378,10 @@ export function generateAiStudioStoryReadyHtml(data: AiStudioStoryReadyEmailData
                     <td style="padding: 0;">
                       <!-- Generated Cover Art -->
                       <div style="position: relative; height: 210px; background: #1e3a8a; overflow: hidden;">
-                        <img src="${data.storyImageUrl || 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=600&auto=format&fit=crop&q=80'}" alt="${title}" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=600&auto=format&fit=crop&q=80';" />
-                        <div style="position: absolute; bottom: 12px; left: 14px; background: rgba(0,0,0,0.7); backdrop-filter: blur(4px); padding: 5px 12px; border-radius: 999px; font-family: ${MONO}; font-size: 11px; color: #ffffff;">
+                        ${coverImg ? `<img src="${coverImg}" alt="${title}" style="width: 100%; height: 100%; object-fit: cover; display: block;" />` : ''}
+                        ${promptText ? `<div style="position: absolute; bottom: 12px; left: 14px; background: rgba(0,0,0,0.7); backdrop-filter: blur(4px); padding: 5px 12px; border-radius: 999px; font-family: ${MONO}; font-size: 11px; color: #ffffff;">
                           You asked: “${promptText}”
-                        </div>
+                        </div>` : ''}
                       </div>
 
                       <div style="padding: 24px 24px 28px 24px;">
@@ -459,7 +391,7 @@ export function generateAiStudioStoryReadyHtml(data: AiStudioStoryReadyEmailData
                         </h2>
 
                         <!-- Chapter Breakdown (Balanced Columns or Clean List) -->
-                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 24px;">
+                        ${cleanChapters.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 24px;">
                           <tr>
                             <td width="${isMultiCol ? '50%' : '100%'}" style="vertical-align: top; ${isMultiCol ? 'padding-right: 8px;' : ''}">
                               ${col1.map((ch, idx) => `
@@ -478,7 +410,7 @@ export function generateAiStudioStoryReadyHtml(data: AiStudioStoryReadyEmailData
                             </td>
                             ` : ''}
                           </tr>
-                        </table>
+                        </table>` : ''}
 
                         <!-- CTA Button -->
                         <div style="text-align: center;">
@@ -497,7 +429,7 @@ export function generateAiStudioStoryReadyHtml(data: AiStudioStoryReadyEmailData
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td style="font-family: ${SANS}; font-size: 12.5px; color: #64748b;">
-                      <span style="color: #10b981; font-weight: 700;">&#10003; 1 token used</span> · ${tokensLeft} left
+                      <span style="color: #10b981; font-weight: 700;">&#10003; 1 token used</span>${tokensLeft !== undefined && tokensLeft !== '' ? optional('tokens_left', ` · ${tokensLeft} left`) : ''}
                     </td>
                     <td align="right">
                       <a href="${origin}/" style="font-family: ${SANS}; font-size: 12.5px; font-weight: 700; color: #2563eb; text-decoration: none;">
@@ -522,7 +454,7 @@ export function generateAiStudioStoryReadyHtml(data: AiStudioStoryReadyEmailData
 }
 
 // ============================================================================
-// 14. Major Story Launch: "Drum roll, please: FESTAC '77 is live"
+// 14. Major Story Launch: "Drum roll, please: [story] is live"
 // ============================================================================
 export interface MajorStoryLaunchEmailData extends EmailTemplateData {
   recipientName?: string;
@@ -537,13 +469,12 @@ export interface MajorStoryLaunchEmailData extends EmailTemplateData {
 
 export function generateMajorStoryLaunchHtml(data: MajorStoryLaunchEmailData): string {
   const origin = resolveOrigin();
-  const title = data.storyTitle || data.headline || "FESTAC '77";
-  const subtitle = data.storySubtitle || (data.headline && data.headline !== title ? data.headline : 'When the world came to Lagos.');
-  const duration = data.storyDuration || (data.readMinutes ? `${data.readMinutes} min` : '22 min');
-  const chapters = data.storyChapters || '6 chapters';
-  const slug = data.storySlug || 'festac-77-african-renaissance';
-  const drumQuote = data.drumQuote || '“I’ve been drumming about this one for months. Chapter 4 has a costume parade. That’s all I’ll say.”';
-  const storyImg = data.storyImageUrl || data.storyImage || `${origin}/images/festac_procession.jpg`;
+  const title = data.storyTitle || data.headline || 'A new story';
+  const subtitle = data.storySubtitle || (data.headline && data.headline !== title ? data.headline : '');
+  const lengthInfo = [data.storyDuration || (data.readMinutes ? `${data.readMinutes} min` : ''), data.storyChapters].filter(Boolean).join(' · ');
+  const storyUrl = data.storyUrl || (data.storySlug ? `${origin}/story/${data.storySlug}` : `${origin}/stories`);
+  const drumQuote = data.drumQuote;
+  const storyImg = data.storyImageUrl || data.storyImage;
 
   return `
 <!DOCTYPE html>
@@ -564,7 +495,7 @@ export function generateMajorStoryLaunchHtml(data: MajorStoryLaunchEmailData): s
             <td style="padding: 0 0 32px 0;">
               <!-- Hero Photo Banner with Overlay Title -->
               <div style="position: relative; height: 320px; background: #1e2230; overflow: hidden;">
-                <img src="${storyImg}" alt="${title}" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=600&auto=format&fit=crop&q=80';" />
+                ${storyImg ? `<img src="${storyImg}" alt="${title}" style="width: 100%; height: 100%; object-fit: cover; display: block;" />` : ''}
                 <div style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.4) 0%, rgba(17,20,29,0.95) 100%);"></div>
 
                 <!-- Top Navbar inside banner -->
@@ -591,9 +522,9 @@ export function generateMajorStoryLaunchHtml(data: MajorStoryLaunchEmailData): s
                   <h1 style="margin: 0; font-family: ${SANS}; font-size: 52px; font-weight: 900; line-height: 0.95; letter-spacing: -0.04em; color: #ffffff; text-transform: uppercase;">
                     ${title}
                   </h1>
-                  <div style="font-family: ${SERIF}; font-style: italic; font-size: 22px; color: #cbd5e1; margin-top: 6px;">
+                  ${subtitle ? `<div style="font-family: ${SERIF}; font-style: italic; font-size: 22px; color: #cbd5e1; margin-top: 6px;">
                     ${subtitle}
-                  </div>
+                  </div>` : ''}
                 </div>
               </div>
 
@@ -602,42 +533,23 @@ export function generateMajorStoryLaunchHtml(data: MajorStoryLaunchEmailData): s
                 <h2 style="margin: 0 0 12px 0; font-family: ${SANS}; font-size: 22px; font-weight: 900; color: #ffffff;">
                   Drum roll, please.
                 </h2>
-                ${data.bodyHtml ? `<div style="margin: 0 0 24px 0; font-family: ${SANS}; font-size: 14.5px; line-height: 1.6; color: #94a3b8;">${data.bodyHtml}</div>` : `
-                <p style="margin: 0 0 24px 0; font-family: ${SANS}; font-size: 14.5px; line-height: 1.6; color: #94a3b8;">
-                  Four weeks. Tens of thousands of artists. A brand-new theatre shaped like a general’s cap. It was postponed so many times it practically had a loyalty card, and then it became legendary.
-                </p>`}
-
-                <!-- 3 Feature Points -->
-                <div style="margin-bottom: 28px; border-top: 1px solid #1e2230;">
-                  <div style="padding: 12px 0; border-bottom: 1px solid #1e2230; font-family: ${SANS}; font-size: 13.5px; color: #f1f5f9; display: flex; align-items: center; gap: 10px;">
-                    <span style="font-size: 16px;">🖼️</span>
-                    <span>Colour photography from the festival</span>
-                  </div>
-                  <div style="padding: 12px 0; border-bottom: 1px solid #1e2230; font-family: ${SANS}; font-size: 13.5px; color: #f1f5f9; display: flex; align-items: center; gap: 10px;">
-                    <span style="font-size: 16px;">🎧</span>
-                    <span>Music you can play as you read</span>
-                  </div>
-                  <div style="padding: 12px 0; border-bottom: 1px solid #1e2230; font-family: ${SANS}; font-size: 13.5px; color: #f1f5f9; display: flex; align-items: center; gap: 10px;">
-                    <span style="font-size: 16px;">🗺️</span>
-                    <span>A map of every country that came</span>
-                  </div>
-                </div>
+                ${data.bodyHtml ? `<div style="margin: 0 0 24px 0; font-family: ${SANS}; font-size: 14.5px; line-height: 1.6; color: #94a3b8;">${data.bodyHtml}</div>` : ''}
 
                 <!-- CTA Row -->
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 28px;">
                   <tr>
                     <td>
-                      <a href="${origin}/story/${slug}" style="display: inline-block; background-color: #f8fafc; color: #090a0f; font-family: ${SANS}; font-size: 14px; font-weight: 800; text-decoration: none; padding: 13px 26px; border-radius: 9999px;">
+                      <a href="${storyUrl}" style="display: inline-block; background-color: #f8fafc; color: #090a0f; font-family: ${SANS}; font-size: 14px; font-weight: 800; text-decoration: none; padding: 13px 26px; border-radius: 9999px;">
                         Start the story &rarr;
                       </a>
                     </td>
-                    <td style="padding-left: 16px; font-family: ${MONO}; font-size: 12px; color: #64748b;">
-                      &#9201; ${duration} · ${chapters}
-                    </td>
+                    ${lengthInfo ? `<td style="padding-left: 16px; font-family: ${MONO}; font-size: 12px; color: #64748b;">
+                      &#9201; ${lengthInfo}
+                    </td>` : ''}
                   </tr>
                 </table>
 
-                <!-- Drum Mascot Quote Card -->
+                ${drumQuote ? `<!-- Drum Mascot Quote Card -->
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #171b26; border-radius: 18px; padding: 18px; border: 1px solid #272c3d; margin-bottom: 20px;">
                   <tr>
                     <td width="70" style="vertical-align: middle;">
@@ -652,7 +564,7 @@ export function generateMajorStoryLaunchHtml(data: MajorStoryLaunchEmailData): s
                       </div>
                     </td>
                   </tr>
-                </table>
+                </table>` : ''}
 
                 <!-- Footer -->
                 ${renderStandardFooter('dark', undefined, data.recipientEmail)}

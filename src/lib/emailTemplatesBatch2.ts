@@ -7,6 +7,7 @@
 // 5. Story Request Confirmation: "Got it. Your story is in the drum."
 
 import { EmailTemplateData, EmailTemplate } from './email';
+import { optional } from './emailMerge';
 
 const FONT_HEAD = `
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -175,7 +176,8 @@ function renderStandardFooter(theme: 'light' | 'dark' = 'light', customReason?: 
   const origin = typeof window !== 'undefined' && window.location?.origin && !window.location.origin.includes('localhost')
     ? window.location.origin
     : 'https://thetowncrier.fyi';
-  const unsubUrl = recipientEmail ? `${origin}/unsubscribe?email=${encodeURIComponent(recipientEmail)}` : `${origin}/unsubscribe`;
+  // The server fills this per reader with a signed link.
+  const unsubUrl = '{{unsubscribe_url}}';
 
   const rawReason = customReason || "You're getting this because you signed up for Towncrier stories. Visit website · Unsubscribe<br>Towncrier, 14 Broad Street, Lagos Island, Nigeria";
   const reasonText = rawReason
@@ -218,11 +220,10 @@ export interface HistoryClassEmailData extends EmailTemplateData {
 
 export function generateHistoryClassHtml(data: HistoryClassEmailData): string {
   const origin = resolveOrigin();
-  const recipient = data.recipientName || 'Mrs. Bello';
-  const senderFirst = data.senderFirstName || 'Kemi';
-  const senderFull = data.senderFullName || 'Omotola Oluwademilade';
-  const senderTitle = data.senderTitle || 'Towncrier builder';
-  const demoMinutes = data.demoMinutes || 15;
+  const recipient = data.recipientName || 'there';
+  const senderFull = data.senderFullName || 'The Towncrier team';
+  const demoMinutes = data.demoMinutes;
+  const imgs = [data.storyImageUrl || data.storyImage, ...(data.stories || []).map((st) => st.image)].filter(Boolean).slice(0, 3);
 
   return `
 <!DOCTYPE html>
@@ -254,47 +255,38 @@ export function generateHistoryClassHtml(data: HistoryClassEmailData): string {
                 History class, but they<br>actually <span style="font-family: ${SERIF}; font-weight: 400; font-style: italic; color: #1e3a8a;">stay awake.</span>
               </h1>
 
-              <!-- 3-Photo Visual Collage Grid -->
+              ${imgs.length ? `<!-- Photo Visual Collage Grid (real story images) -->
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 28px;">
                 <tr>
-                  <!-- Left Large Image (Festac 77) -->
-                  <td width="55%" style="vertical-align: top; padding-right: 6px;">
+                  <td width="${imgs.length > 1 ? '55%' : '100%'}" style="vertical-align: top;${imgs.length > 1 ? ' padding-right: 6px;' : ''}">
                     <div style="border-radius: 14px; overflow: hidden; height: 184px; background: #e2e8f0;">
-                      <img src="${origin}/images/festac_procession.jpg" alt="Festac 77" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=600&auto=format&fit=crop&q=80';" />
+                      <img src="${imgs[0]}" alt="" style="width: 100%; height: 100%; object-fit: cover; display: block;" />
                     </div>
                   </td>
-                  <!-- Right Column (2 Stacked Images) -->
-                  <td width="45%" style="vertical-align: top; padding-left: 6px;">
-                    <div style="border-radius: 12px; overflow: hidden; height: 88px; margin-bottom: 8px; background: #cbd5e1;">
-                      <img src="${origin}/images/aba_protest.jpg" alt="Aba Women's War" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1488521787991-ed7bbaae773c?w=400&auto=format&fit=crop&q=80';" />
-                    </div>
-                    <div style="border-radius: 12px; overflow: hidden; height: 88px; background: #0f172a;">
-                      <img src="${origin}/images/independence_fireworks.jpg" alt="Independence celebration" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1533227268428-f9ed0900fb3b?w=400&auto=format&fit=crop&q=80';" />
-                    </div>
-                  </td>
+                  ${imgs.length > 1 ? `<td width="45%" style="vertical-align: top; padding-left: 6px;">
+                    ${imgs.slice(1).map((src, i) => `<div style="border-radius: 12px; overflow: hidden; height: ${imgs.length === 2 ? 184 : 88}px;${i === 0 && imgs.length === 3 ? ' margin-bottom: 8px;' : ''} background: #cbd5e1;">
+                      <img src="${src}" alt="" style="width: 100%; height: 100%; object-fit: cover; display: block;" />
+                    </div>`).join('')}
+                  </td>` : ''}
                 </tr>
-              </table>
+              </table>` : ''}
 
               <!-- Greeting & Body Copy -->
               <p style="margin: 0 0 16px 0; font-family: ${SANS}; font-size: 14.5px; line-height: 1.6; color: #334155;">
-                Dear ${recipient},
+                Hello ${recipient},
               </p>
               <p style="margin: 0 0 20px 0; font-family: ${SANS}; font-size: 14.5px; line-height: 1.65; color: #334155;">
-                ${data.customBody || `I’m ${senderFirst}, from Towncrier. We make interactive stories about African history, with archival photos, maps, timelines and narration. Teachers tell us it’s the one lesson nobody checks their phone in. (Well, they do, but it’s to read ahead.)`}
+                ${data.customBody || `${data.senderFirstName ? `I’m ${data.senderFirstName}, from Towncrier. ` : ''}We make interactive stories about African history, with archival photos, maps, timelines and narration.`}
               </p>
 
               <!-- 3 Metrics Columns -->
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 24px 0; padding: 18px 0; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
                 <tr>
-                  <td width="33%" style="vertical-align: top; padding-right: 10px;">
-                    <div style="font-family: ${SANS}; font-size: 24px; font-weight: 900; letter-spacing: -0.04em; color: #1e3a8a; line-height: 1.1;">20 min</div>
-                    <div style="font-family: ${SANS}; font-size: 12px; line-height: 1.4; color: #64748b; margin-top: 4px;">per story, fits one period</div>
-                  </td>
-                  <td width="34%" style="vertical-align: top; padding: 0 10px; border-left: 1px solid #f1f5f9; border-right: 1px solid #f1f5f9;">
+                  <td width="50%" style="vertical-align: top; padding-right: 10px; border-right: 1px solid #f1f5f9;">
                     <div style="font-family: ${SANS}; font-size: 22px; font-weight: 900; letter-spacing: -0.04em; color: #1e3a8a; line-height: 1.1;">Imagery</div>
                     <div style="font-family: ${SANS}; font-size: 12px; line-height: 1.4; color: #64748b; margin-top: 4px;">in every single sections and chapters</div>
                   </td>
-                  <td width="33%" style="vertical-align: top; padding-left: 10px;">
+                  <td width="50%" style="vertical-align: top; padding-left: 10px;">
                     <div style="font-family: ${SANS}; font-size: 22px; font-weight: 900; letter-spacing: -0.04em; color: #1e3a8a; line-height: 1.1;">Sources</div>
                     <div style="font-family: ${SANS}; font-size: 12px; line-height: 1.4; color: #64748b; margin-top: 4px;">cited for every claim</div>
                   </td>
@@ -303,7 +295,7 @@ export function generateHistoryClassHtml(data: HistoryClassEmailData): string {
 
               <!-- Callout Pitch -->
               <p style="margin: 0 0 24px 0; font-family: ${SANS}; font-size: 14.5px; font-weight: 500; line-height: 1.6; color: #0f172a;">
-                Could I show you around in ${demoMinutes} minutes? No slides, just the stories.
+                Could I show you around${demoMinutes ? ` in ${demoMinutes} minutes` : ''}? No slides, just the stories.
               </p>
 
               <!-- CTAs -->
@@ -325,7 +317,7 @@ export function generateHistoryClassHtml(data: HistoryClassEmailData): string {
               <!-- Sign-off -->
               <div style="font-family: ${SANS}; font-size: 13.5px; line-height: 1.6; color: #334155; margin-bottom: 8px;">
                 Warmly,<br>
-                <strong style="color: #0f172a;">${senderFull}</strong> · ${senderTitle}
+                <strong style="color: #0f172a;">${senderFull}</strong>${data.senderTitle ? ` · ${data.senderTitle}` : ''}
               </div>
 
               <!-- Footer -->
@@ -347,14 +339,13 @@ export function generateHistoryClassHtml(data: HistoryClassEmailData): string {
 export interface BringAFriendEmailData extends EmailTemplateData {
   recipientName?: string;
   referralCode?: string;
-  friendsCount?: number;
-  bonusTokens?: number;
+  referralUrl?: string;
+  friendsCount?: number | string;
 }
 
 export function generateBringAFriendHtml(data: BringAFriendEmailData): string {
-  const origin = resolveOrigin();
-  const referralCode = data.referralCode || 'TOLU-DRUM';
-  const friendsCount = data.friendsCount !== undefined ? data.friendsCount : 2;
+  const referralUrl = data.referralUrl;
+  const friendsCount = data.friendsCount;
 
   return `
 <!DOCTYPE html>
@@ -393,7 +384,7 @@ export function generateBringAFriendHtml(data: BringAFriendEmailData): string {
 
               <!-- Subtitle -->
               <p style="margin: 0 0 28px 0; font-family: ${SANS}; font-size: 14px; line-height: 1.6; color: #94a3b8;">
-                Stories hit different when someone’s gasping alongside you. Every friend who joins gets you one AI Studio token. Them too.
+                Stories hit different when someone’s gasping alongside you. Every friend who joins with your link gets you one AI Studio token.
               </p>
 
               <!-- 3 Numbered Steps -->
@@ -411,7 +402,7 @@ export function generateBringAFriendHtml(data: BringAFriendEmailData): string {
                     <div style="font-family: ${SANS}; font-size: 28px; font-weight: 900; color: #3b82f6; line-height: 1;">2</div>
                   </td>
                   <td style="vertical-align: middle; padding-bottom: 18px; padding-left: 12px; font-family: ${SANS}; font-size: 14px; font-weight: 600; color: #f1f5f9; border-top: 1px solid #1e2230; padding-top: 16px;">
-                    They sign up and read one story
+                    They sign up with your link
                   </td>
                 </tr>
                 <tr>
@@ -419,29 +410,29 @@ export function generateBringAFriendHtml(data: BringAFriendEmailData): string {
                     <div style="font-family: ${SANS}; font-size: 28px; font-weight: 900; color: #3b82f6; line-height: 1;">3</div>
                   </td>
                   <td style="vertical-align: middle; padding-left: 12px; font-family: ${SANS}; font-size: 14px; font-weight: 600; color: #f1f5f9; border-top: 1px solid #1e2230; padding-top: 16px;">
-                    You both get a token. Ask Gangan anything.
+                    You get a free story token. Ask Gangan anything.
                   </td>
                 </tr>
               </table>
 
-              <!-- Referral Link Box -->
+              ${referralUrl ? optional('referral_url', `<!-- Referral Link Box -->
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #171b26; border-radius: 9999px; border: 1px solid #272c3d; padding: 6px 8px 6px 20px; margin-bottom: 14px;">
                 <tr>
                   <td style="font-family: ${MONO}; font-size: 13.5px; font-weight: 600; color: #f8fafc; letter-spacing: -0.01em;">
-                    towncrier.ng/i/${referralCode}
+                    ${referralUrl}
                   </td>
                   <td align="right">
-                    <a href="${origin}/?ref=${referralCode}" style="display: inline-block; background-color: #4f46e5; color: #ffffff; font-family: ${SANS}; font-size: 13px; font-weight: 700; text-decoration: none; padding: 9px 18px; border-radius: 9999px;">
+                    <a href="${referralUrl}" style="display: inline-block; background-color: #4f46e5; color: #ffffff; font-family: ${SANS}; font-size: 13px; font-weight: 700; text-decoration: none; padding: 9px 18px; border-radius: 9999px;">
                       Copy link
                     </a>
                   </td>
                 </tr>
-              </table>
+              </table>`) : ''}
 
-              <!-- Progress Note -->
+              ${friendsCount !== undefined && friendsCount !== '' ? optional('friends_count', `<!-- Progress Note -->
               <p style="margin: 0 0 20px 0; font-family: ${SANS}; font-size: 12px; color: #64748b;">
-                You've invited ${friendsCount} friend${friendsCount === 1 ? '' : 's'} so far. One more and Gangan does a little dance.
-              </p>
+                Friends invited so far: ${friendsCount}. One more and Gangan does a little dance.
+              </p>`) : ''}
 
               <!-- Footer -->
               ${renderStandardFooter('dark')}
@@ -475,15 +466,13 @@ export interface YouAskedWeDrummedItUpEmailData extends EmailTemplateData {
 export function generateYouAskedWeDrummedItUpHtml(data: YouAskedWeDrummedItUpEmailData): string {
   const origin = resolveOrigin();
   const name = data.recipientName || 'Curious Reader';
-  const reqId = data.requestId || 'R-1184';
-  const voters = data.voterCount || 312;
-  const title = data.storyTitle || data.headline || 'The Groundnut Pyramids';
-  const loc = data.storyLocation || data.category || 'Kano';
-  const era = data.storyEra || '1950s';
-  const duration = data.storyDuration || (data.readMinutes ? `${data.readMinutes} min` : '10 min');
-  const chapters = data.storyChapters || '5 chapters';
-  const slug = data.storySlug || 'groundnut-pyramids';
-  const storyImg = data.storyImageUrl || data.storyImage || `${origin}/images/kano_pyramids.jpg`;
+  const reqId = data.requestId || '';
+  const voters = data.voterCount;
+  const title = data.storyTitle || data.headline;
+  const placeEra = [data.storyLocation || data.category, data.storyEra].filter(Boolean).join(' · ');
+  const lengthInfo = [data.storyDuration || (data.readMinutes ? `${data.readMinutes} min` : ''), data.storyChapters].filter(Boolean).join(' · ');
+  const storyUrl = data.storyUrl || (data.storySlug ? `${origin}/story/${data.storySlug}` : `${origin}/stories`);
+  const storyImg = data.storyImageUrl || data.storyImage;
 
   return `
 <!DOCTYPE html>
@@ -510,7 +499,7 @@ export function generateYouAskedWeDrummedItUpHtml(data: YouAskedWeDrummedItUpEma
               <div style="padding: 28px 32px 0 32px;">
                 <!-- Tag -->
                 <div style="font-family: ${MONO}; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #1e3a8a; margin-bottom: 8px;">
-                  REQUEST #${reqId} · PUBLISHED
+                  ${reqId ? `REQUEST #${reqId} · ` : ''}PUBLISHED
                 </div>
 
                 <!-- Headline -->
@@ -521,42 +510,42 @@ export function generateYouAskedWeDrummedItUpHtml(data: YouAskedWeDrummedItUpEma
                 <!-- Body -->
                 ${data.bodyHtml ? `<div style="margin: 0 0 24px 0; font-family: ${SANS}; font-size: 14.5px; line-height: 1.6; color: #475569;">${data.bodyHtml}</div>` : `
                 <p style="margin: 0 0 24px 0; font-family: ${SANS}; font-size: 14.5px; line-height: 1.6; color: #475569;">
-                  ${name}, ${voters} people voted for your question. Our researchers spent six weeks in the archive. It’s live.
+                  ${name}, ${voters ? `${voters} ${voters === 1 ? 'person' : 'people'} voted for your question. Here it is.` : 'here it is.'}
                 </p>`}
 
-                <!-- Featured Story Card -->
+                ${title ? `<!-- Featured Story Card -->
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border: 1.5px solid #09090b; border-radius: 18px; overflow: hidden; margin-bottom: 24px;">
                   <tr>
-                    <td width="42%" style="vertical-align: top; background: #e2e8f0;">
-                      <img src="${storyImg}" alt="${title}" style="width: 100%; height: 160px; object-fit: cover; display: block;" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=600&auto=format&fit=crop&q=80';" />
-                    </td>
-                    <td width="58%" style="vertical-align: top; padding: 18px 20px; background: #ffffff;">
-                      <div style="font-family: ${MONO}; font-size: 11px; font-weight: 600; color: #64748b; margin-bottom: 6px;">
-                        ${loc} · ${era}
-                      </div>
+                    ${storyImg ? `<td width="42%" style="vertical-align: top; background: #e2e8f0;">
+                      <img src="${storyImg}" alt="${title}" style="width: 100%; height: 160px; object-fit: cover; display: block;" />
+                    </td>` : ''}
+                    <td width="${storyImg ? '58%' : '100%'}" style="vertical-align: top; padding: 18px 20px; background: #ffffff;">
+                      ${placeEra ? `<div style="font-family: ${MONO}; font-size: 11px; font-weight: 600; color: #64748b; margin-bottom: 6px;">
+                        ${placeEra}
+                      </div>` : ''}
                       <div style="font-family: ${SANS}; font-size: 20px; font-weight: 900; line-height: 1.15; letter-spacing: -0.03em; color: #09090b; margin-bottom: 8px;">
                         ${title}
                       </div>
                       <div style="font-family: ${SANS}; font-size: 12px; color: #64748b; margin-bottom: 12px;">
-                        Requested by you. Credited to you, too.
+                        Requested by you.
                       </div>
-                      <div style="font-family: ${MONO}; font-size: 11.5px; font-weight: 600; color: #09090b;">
-                        ${duration} · ${chapters}
-                      </div>
+                      ${lengthInfo ? `<div style="font-family: ${MONO}; font-size: 11.5px; font-weight: 600; color: #09090b;">
+                        ${lengthInfo}
+                      </div>` : ''}
                     </td>
                   </tr>
-                </table>
+                </table>` : ''}
 
                 <!-- Primary CTA Button -->
                 <div style="margin-bottom: 16px;">
-                  <a href="${origin}/story/${slug}" style="display: block; text-align: center; background-color: #09090b; color: #ffffff; font-family: ${SANS}; font-size: 14.5px; font-weight: 700; text-decoration: none; padding: 14px 24px; border-radius: 9999px;">
+                  <a href="${storyUrl}" style="display: block; text-align: center; background-color: #09090b; color: #ffffff; font-family: ${SANS}; font-size: 14.5px; font-weight: 700; text-decoration: none; padding: 14px 24px; border-radius: 9999px;">
                     Read your story &rarr;
                   </a>
                 </div>
 
                 <!-- Secondary Link -->
                 <div style="text-align: center; font-family: ${SANS}; font-size: 12.5px; color: #64748b; margin-bottom: 24px;">
-                  Tell whoever got you curious: <a href="${origin}/story/${slug}" style="color: #1e3a8a; font-weight: 700; text-decoration: underline;">share the story</a>
+                  Tell whoever got you curious: <a href="${storyUrl}" style="color: #1e3a8a; font-weight: 700; text-decoration: underline;">share the story</a>
                 </div>
 
                 <!-- Footer -->
@@ -588,8 +577,8 @@ export interface AdminDirectReplyEmailData extends EmailTemplateData {
 export function generateAdminReplyHtml(data: AdminDirectReplyEmailData): string {
   const origin = resolveOrigin();
   const name = data.recipientName || 'Reader';
-  const sender = data.senderName || 'Towncrier Support';
-  const originalDate = data.originalDate || data.quotedDate || new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const sender = data.senderName || data.signature || 'The Towncrier team';
+  const originalDate = data.originalDate || data.quotedDate;
   const originalMessage = data.originalMessage || data.quotedMessage || '';
   const subj = data.subject || data.quotedSubject || 'Your message to Towncrier';
   const displaySubject = subj.toLowerCase().startsWith('re:') ? subj : `Re: ${subj}`;
@@ -648,7 +637,7 @@ export function generateAdminReplyHtml(data: AdminDirectReplyEmailData): string 
               ${originalMessage ? `
               <div style="border-left: 2px solid #cbd5e1; padding-left: 16px; margin: 24px 0; font-family: ${SANS}; font-size: 12.5px; line-height: 1.55; color: #64748b;">
                 <div style="margin-bottom: 6px;">
-                  On ${originalDate}, ${name} wrote:
+                  ${originalDate ? `On ${originalDate}, ` : ''}${name} wrote:
                 </div>
                 <div style="font-style: italic;">
                   “${originalMessage}”
@@ -662,7 +651,7 @@ export function generateAdminReplyHtml(data: AdminDirectReplyEmailData): string 
               </div>
 
               <!-- Footer -->
-              ${renderStandardFooter('light', "This is a reply to your message to hello@thetowncrier.fyi. Email preferences · Unsubscribe<br>Towncrier, 14 Broad Street, Lagos Island, Nigeria", data.recipientEmail)}
+              ${renderStandardFooter('light', "This is a reply to your message to Towncrier. Email preferences · Unsubscribe<br>Towncrier, 14 Broad Street, Lagos Island, Nigeria", data.recipientEmail)}
             </td>
           </tr>
         </table>
@@ -688,9 +677,9 @@ export interface StoryInTheDrumEmailData extends EmailTemplateData {
 export function generateStoryInTheDrumHtml(data: StoryInTheDrumEmailData): string {
   const origin = resolveOrigin();
   const name = data.recipientName || 'Curious Reader';
-  const reqId = data.requestId || 'R-1184';
-  const reqText = data.requestText || data.requestTopic || data.headline || data.storyTitle || 'How did Kano end up with pyramids made of groundnuts?';
-  const cat = data.category || data.requestCategory || 'Places';
+  const reqId = data.requestId || '';
+  const reqText = data.requestText || data.requestTopic;
+  const cat = data.requestCategory || data.category;
   const dateStr = data.date || new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
   return `
@@ -731,18 +720,18 @@ export function generateStoryInTheDrumHtml(data: StoryInTheDrumEmailData): strin
               <!-- Subtitle -->
               ${data.bodyHtml ? `<div style="margin: 0 0 20px 0; font-family: ${SANS}; font-size: 14.5px; line-height: 1.6; color: #475569;">${data.bodyHtml}</div>` : `
               <p style="margin: 0 0 20px 0; font-family: ${SANS}; font-size: 14.5px; line-height: 1.6; color: #475569;">
-                Hi ${name}, thanks for the request. Here’s exactly what you asked us:
+                Hi ${name}, thanks for the request.${reqText ? ' Here’s exactly what you asked us:' : ''}
               </p>`}
 
-              <!-- Quoted Request Card -->
+              ${reqText ? `<!-- Quoted Request Card -->
               <div style="background-color: #f1f5f9; border-radius: 16px; padding: 24px; margin-bottom: 28px;">
                 <div style="font-family: ${SERIF}; font-style: italic; font-size: 22px; line-height: 1.35; color: #0f172a; margin-bottom: 16px;">
                   “${reqText}”
                 </div>
                 <div style="font-family: ${MONO}; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: #64748b;">
-                  REQUEST #${reqId} · ${cat} · ${dateStr}
+                  ${[reqId ? `REQUEST #${reqId}` : '', cat, dateStr].filter(Boolean).join(' · ')}
                 </div>
-              </div>
+              </div>` : ''}
 
               <!-- Progress Stepper: What Happens Next -->
               <div style="margin-bottom: 24px;">
@@ -789,12 +778,12 @@ export function generateStoryInTheDrumHtml(data: StoryInTheDrumEmailData): strin
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 24px;">
                 <tr>
                   <td>
-                    <a href="${origin}/request#request-${reqId}" style="display: inline-block; background-color: #1e3a8a; color: #ffffff; font-family: ${SANS}; font-size: 14px; font-weight: 700; text-decoration: none; padding: 13px 24px; border-radius: 9999px;">
+                    <a href="${origin}/request${reqId ? `#request-${reqId}` : ''}" style="display: inline-block; background-color: #1e3a8a; color: #ffffff; font-family: ${SANS}; font-size: 14px; font-weight: 700; text-decoration: none; padding: 13px 24px; border-radius: 9999px;">
                       Track your request &rarr;
                     </a>
                   </td>
                   <td style="padding-left: 12px;">
-                    <a href="${origin}/request#request-${reqId}" style="display: inline-block; background-color: #ffffff; color: #0f172a; border: 1.5px solid #0f172a; font-family: ${SANS}; font-size: 14px; font-weight: 700; text-decoration: none; padding: 12px 22px; border-radius: 9999px;">
+                    <a href="${origin}/request${reqId ? `#request-${reqId}` : ''}" style="display: inline-block; background-color: #ffffff; color: #0f172a; border: 1.5px solid #0f172a; font-family: ${SANS}; font-size: 14px; font-weight: 700; text-decoration: none; padding: 12px 22px; border-radius: 9999px;">
                       Share for votes
                     </a>
                   </td>

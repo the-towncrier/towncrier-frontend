@@ -1,6 +1,7 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import * as Sentry from '@sentry/react';
 import { ScrollManager } from './components/ScrollManager';
 import { Home } from './pages/Home';
 import { StoryPage } from './pages/Story';
@@ -19,6 +20,9 @@ import { CookieBanner } from './components/CookieBanner';
 import { SoundProvider } from './contexts/SoundContext';
 import { TokenProvider } from './contexts/TokenContext';
 import { AuthProvider } from './contexts/AuthContext';
+
+// Names traces after the route pattern (/story/:slug) instead of every URL.
+const SentryRoutes = Sentry.withSentryReactRouterV6Routing(Routes);
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -41,6 +45,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('Unhandled Application Error:', error, errorInfo);
+    Sentry.captureException(error, { contexts: { react: { componentStack: errorInfo.componentStack } } });
   }
 
   render() {
@@ -97,7 +102,7 @@ function AnimatedRoutes({ requestPaymentOutcome }: { requestPaymentOutcome?: 'su
       transition={{ duration: 0.15, ease: 'easeOut' }}
       className="w-full flex-1"
     >
-      <Routes location={location}>
+      <SentryRoutes location={location}>
         <Route path="/" element={<Home />} />
         <Route path="/story/:slug" element={<StoryPage />} />
         <Route path="/studio" element={<GanganStudio />} />
@@ -111,7 +116,7 @@ function AnimatedRoutes({ requestPaymentOutcome }: { requestPaymentOutcome?: 'su
         <Route path="/terms" element={<TermsOfService />} />
         <Route path="/refund-policy" element={<RefundPolicy />} />
         <Route path="*" element={<NotFound />} />
-      </Routes>
+      </SentryRoutes>
     </motion.div>
   );
 }

@@ -1,0 +1,77 @@
+# Launch checklist
+
+Everything to do when Towncrier goes live, in one place, so nothing is missed. Tick items as they are done. When work adds something that only matters at launch, add it here in the same change.
+
+Plan: backend on Google Cloud Run in `europe-west3` (decision 0006 in `towncrier-backend/docs/decisions/`), frontend stays on Vercel, database on Neon's production branch. Phase 5 of [audit-2026-11.md](audit-2026-11.md) is the summary; this file is the full list.
+
+## Before launch
+
+- [ ] Phases 3 (Money) and 4 (AI Studio) of the audit are done, or deliberately left for after launch.
+- [ ] Everything in [known-gaps.md](known-gaps.md) that must not go live is fixed (at least the footer address).
+- [ ] Rotate every secret that was used on Staging or on a laptop: Django secret key, Brevo API and SMTP keys, the webhook secret, Paystack keys, Gemini, Groq and Unsplash keys.
+
+## Database (Neon)
+
+- [ ] Run `manage.py migrate` against the production branch.
+- [ ] Run `manage.py seed_super_admin` with a real mailbox you can read (`SUPER_ADMIN_EMAIL`).
+- [ ] Production Neon Auth: add `https://thetowncrier.fyi` (and `https://www.thetowncrier.fyi` if used) to trusted origins. Staging has it, production doesn't.
+- [ ] Production Neon Auth: email verification on, email provider set to Brevo SMTP (done on both branches on 2026-12-03; check it is still set).
+- [ ] Google sign-in: add the production redirect URL in Google Cloud and Neon Auth, then test it with a real Google account (never tested).
+
+## Backend (Cloud Run)
+
+- [ ] Build and deploy the container (`Dockerfile`, gunicorn).
+- [ ] Settings on Cloud Run (secrets in Secret Manager), see `towncrier-backend/docs/reference/environment.md`:
+  - [ ] `DJANGO_SECRET_KEY` (new), `DJANGO_DEBUG=false`, `ENVIRONMENT=production`
+  - [ ] `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS` with the real API host
+  - [ ] `CORS_ALLOWED_ORIGINS` with the real frontend origins
+  - [ ] `SITE_URL=https://thetowncrier.fyi` and `API_URL` = the public backend origin (used in one-click unsubscribe links)
+  - [ ] `DATABASE_URL` (pooled) and `NEON_AUTH_URL` / `NEON_AUTH_JWKS_URL` for the production branch
+  - [ ] `DB_CONN_MAX_AGE` (the admin dashboard is slow without it: every request opens a new database connection)
+  - [ ] `BREVO_API_KEY`, `BREVO_SENDER_NAME`, `BREVO_SENDER_EMAIL`, `ANYMAIL_WEBHOOK_SECRET`, `EMAIL_DAILY_ALERT_THRESHOLD`
+  - [ ] `GEMINI_API_KEY`, `GROQ_API_KEY`, `UNSPLASH_ACCESS_KEY`
+  - [ ] `PAYSTACK_SECRET_KEY` (live). The local `.env` uses other names (`PAYSTACK_LIVE_SECRET_KEY`, `PAYSTACK_TEST_SECRET_KEY`) that the app does not read; see known gaps.
+  - [ ] `SENTRY_DSN` (project `towncrier-server`)
+- [ ] Email queue: run `manage.py send_queued_emails` (without `--watch`) as a Cloud Run job every minute from Cloud Scheduler. Without it, newsletters never leave the queue.
+
+## Frontend (Vercel)
+
+- [ ] `VITE_API_BASE_URL` = the public backend origin
+- [ ] `VITE_NEON_AUTH_URL` for the production branch
+- [ ] `VITE_PAYSTACK_PUBLIC_KEY` (live)
+- [ ] `VITE_SENTRY_DSN` (project `towncrier-frontend`)
+- [ ] Remove the old `VITE_RESEND_*` variables.
+- [ ] Source maps for Sentry: add `@sentry/vite-plugin` to the build with a `SENTRY_AUTH_TOKEN` (Vercel secret, never committed), and set the release from the deploy. Without this, production frontend errors show minified stack traces.
+- [ ] Keep `console.error` in production builds (the build currently drops all console output; audit M18).
+
+## Email (Brevo)
+
+- [ ] Run `manage.py configure_brevo_webhooks https://<public backend origin>`. Brevo has one set of webhooks per account, so after this never point them at a tunnel again.
+- [ ] Send one real email and check it turns `delivered` in the admin outbox.
+- [ ] Reply to it and check the reply reaches the admin inbox.
+- [ ] Check Gmail's one-click unsubscribe on a real newsletter.
+- [ ] Decide on the Brevo plan. The free plan allows about 300 emails a day; raise `EMAIL_DAILY_ALERT_THRESHOLD` to match a paid plan.
+- [ ] DNS for `thetowncrier.fyi` and `reply.thetowncrier.fyi` is still authenticated in Brevo (DKIM, DMARC).
+
+## Payments (Paystack)
+
+- [ ] Live keys in place (see above).
+- [ ] Paystack webhook pointed at the backend (built in Phase 3).
+- [ ] One real low-value payment, then a refund, end to end.
+
+## Monitoring (Sentry)
+
+- [ ] Production errors arrive in `towncrier-server` and `towncrier-frontend` under environment `production`.
+- [ ] An alert rule that emails you on new issues (Sentry's default is fine to start).
+- [ ] Trace sample rate in production is 10% on both apps; adjust once there is traffic.
+
+## Site
+
+- [ ] Media on a CDN with cache headers (audit H21); lazy-loaded routes (audit H20).
+- [ ] Remove the committed `public/sitemap.xml` so the dynamic sitemap is served (audit M16).
+- [ ] Real domains everywhere: no `towncrier.ng` links left (audit M7).
+
+## After launch
+
+- [ ] Delete the old Vercel serverless functions and the Supabase project.
+- [ ] Delete the Staging test data you don't need (test admins, test emails in the outbox).

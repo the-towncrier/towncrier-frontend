@@ -1,5 +1,7 @@
-import { recordOutboxEmail, cleanEmailSnippet } from './data';
 import { apiRequest, userMessage } from './api';
+import { MERGE_TAGS } from './emailMerge';
+
+export { MERGE_TAGS } from './emailMerge';
 export interface EmailAttachment {
   filename: string;
   content: string; // base64
@@ -13,12 +15,43 @@ export interface EmailPayload {
   from?: string;
   subject: string;
   html: string;
-  text?: string;
   attachments?: EmailAttachment[];
   /** Where reader replies should land. The server defaults this to the reply inbox. */
   replyTo?: string;
-  headers?: Record<string, string>;
+  /** Inbox message id this email answers; the server threads the reply on the reader's original email. */
+  inReplyTo?: string;
   adminName?: string;
+}
+
+/** Fields that hold HTML the admin wrote in the editor; every other value is text and gets escaped. */
+const HTML_FIELDS = new Set(['bodyHtml', 'replyContent', 'customBody']);
+
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function escapeValue(value: unknown): unknown {
+  if (typeof value === 'string') return escapeHtml(value);
+  if (Array.isArray(value)) return value.map(escapeValue);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, escapeValue(inner)]));
+  }
+  return value;
+}
+
+/** Wraps a template so names, titles, quoted messages and other text cannot inject HTML into the email. */
+export function escaped<T extends object>(generate: (data: T) => string): (data: T) => string {
+  return (data) =>
+    generate(
+      Object.fromEntries(
+        Object.entries(data).map(([key, value]) => [key, HTML_FIELDS.has(key) ? value : escapeValue(value)])
+      ) as T
+    );
 }
 
 export interface EmailTemplateData {
@@ -37,7 +70,8 @@ export interface EmailTemplateData {
   unfinishedNote?: string;
   storyPrompt?: string;
   chapters?: string[];
-  tokensLeft?: number;
+  /** Reader's token balance; a merge tag in broadcasts. */
+  tokensLeft?: number | string;
   countInShelf?: number;
   issueNo?: number;
   readMinutes?: string | number;
@@ -59,8 +93,10 @@ export interface EmailTemplateData {
   requestCategory?: string;
   requestId?: string;
   date?: string;
+  /** Reader's own referral code, link and number of friends referred; merge tags in broadcasts. */
   referralCode?: string;
-  friendsCount?: number;
+  referralUrl?: string;
+  friendsCount?: number | string;
   voterCount?: number;
   senderName?: string;
   senderFirstName?: string;
@@ -308,7 +344,7 @@ import {
   generateMajorStoryLaunchHtml,
 } from './emailTemplatesBatch3';
 
-export const EMAIL_TEMPLATES: EmailTemplate[] = [
+const RAW_EMAIL_TEMPLATES: EmailTemplate[] = [
   {
     id: 'admin-direct-reply',
     name: 'Support: Direct Reader Reply',
@@ -336,7 +372,7 @@ export const EMAIL_TEMPLATES: EmailTemplate[] = [
     badge: 'Donor · Thank You',
     style: 'donation-thank-you',
     category: 'thank_you',
-    description: 'Editorial thank you display, budget progress breakdown bar, Friend of the Drum quote, and receipts.',
+    description: 'Editorial thank you with the real donation amount, Friend of the Drum quote, and receipt links.',
     swatch: ['#0F131C', '#2F68FE', '#9DB4F0'],
     supportsFinance: true,
     generateHtml: generateDonationThankYouHtml,
@@ -347,7 +383,7 @@ export const EMAIL_TEMPLATES: EmailTemplate[] = [
     badge: 'Finance · Receipt',
     style: 'token-receipt',
     category: 'receipt',
-    description: '3 story token coins with Gangan, stylized line-item receipt card, and instant studio CTA.',
+    description: 'Story token coins with Gangan, a receipt with the real amount and reference, the reader\'s token balance, and a studio CTA.',
     swatch: ['#2F68FE', '#0F131C', '#FFFFFF'],
     supportsFinance: true,
     generateHtml: generateTokenReceiptHtml,
@@ -369,7 +405,7 @@ export const EMAIL_TEMPLATES: EmailTemplate[] = [
     badge: 'Community · Published',
     style: 'you-asked-drummed-it-up',
     category: 'request',
-    description: 'Midnight celebration banner with musical notes, request badge, archival story card, and direct read button.',
+    description: 'Midnight celebration banner, the real request number and votes, the published story card, and a read button.',
     swatch: ['#1E3A8A', '#09090B', '#FFFFFF'],
     supportsFeaturedStory: true,
     supportsRequest: true,
@@ -381,7 +417,7 @@ export const EMAIL_TEMPLATES: EmailTemplate[] = [
     badge: 'Growth · Referral',
     style: 'bring-a-friend-token',
     category: 'referral',
-    description: 'Dark luxury card, purple coin disk banner with Gangan, 3-step referral breakdown, and copy link pill.',
+    description: 'Dark card with Gangan, 3-step referral breakdown, and each reader\'s own invite link and friend count (readers with an account).',
     swatch: ['#11141D', '#6366F1', '#3B82F6'],
     generateHtml: generateBringAFriendHtml,
   },
@@ -391,7 +427,7 @@ export const EMAIL_TEMPLATES: EmailTemplate[] = [
     badge: 'Studio · Hot Off Drum',
     style: 'ai-studio-story-ready',
     category: 'studio',
-    description: 'Vivid royal blue header, white card with custom cover illustration, 6-chapter breakdown, and token counter.',
+    description: 'Royal blue header, the story\'s cover and chapters, and the reader\'s real token balance.',
     swatch: ['#2563EB', '#FFFFFF', '#09090B'],
     supportsFeaturedStory: true,
     generateHtml: generateAiStudioStoryReadyHtml,
@@ -402,7 +438,7 @@ export const EMAIL_TEMPLATES: EmailTemplate[] = [
     badge: 'Retention · Inactive',
     style: 'gangan-dozed-off',
     category: 'reengagement',
-    description: 'Midnight sky with sleeping Gangan mascot, 3 drop cards (FESTAC, Emu War, Oil Boom), and wake up button.',
+    description: 'Midnight sky with sleeping Gangan, up to 3 story cards from the stories you pick, and a wake up button.',
     swatch: ['#0F131C', '#161B26', '#9DB4F0'],
     supportsMultipleStories: true,
     generateHtml: generateGanganDozedOffHtml,
@@ -413,7 +449,7 @@ export const EMAIL_TEMPLATES: EmailTemplate[] = [
     badge: 'Retention · Incomplete',
     style: 'you-missed-a-beat',
     category: 'reengagement',
-    description: 'Dark luxury card, pick up where you left off, featured Aba Women\'s War card, and warm spot message.',
+    description: 'Dark card featuring the story you pick, with a short note and a read button.',
     swatch: ['#11141D', '#60A5FA', '#F1F5F9'],
     supportsFeaturedStory: true,
     generateHtml: generateYouMissedABeatHtml,
@@ -424,7 +460,7 @@ export const EMAIL_TEMPLATES: EmailTemplate[] = [
     badge: 'Weekly · Masthead',
     style: 'talk-of-the-town',
     category: 'dispatch',
-    description: 'Condensed newspaper masthead, Zuma Rock fact card, Nollywood pick, prompt search pill, and drum pun.',
+    description: 'Condensed newspaper masthead with today\'s date, the featured story you pick, an extra pick, and a drum pun.',
     swatch: ['#0F131C', '#2F68FE', '#FFFFFF'],
     supportsFeaturedStory: true,
     generateHtml: generateTalkOfTheTownHtml,
@@ -435,7 +471,7 @@ export const EMAIL_TEMPLATES: EmailTemplate[] = [
     badge: 'Curated · Weird Shelf',
     style: 'the-weird-shelf',
     category: 'dispatch',
-    description: '2x2 grid of 4 bizarre historical stories (Emu War, Dancing Plague, Molasses, Keep Right Day) & shelf CTA.',
+    description: '2x2 grid of up to 4 stories you pick, and a shelf CTA.',
     swatch: ['#4F46E5', '#09090B', '#FFFFFF'],
     supportsMultipleStories: true,
     generateHtml: generateTheWeirdShelfHtml,
@@ -446,23 +482,28 @@ export const EMAIL_TEMPLATES: EmailTemplate[] = [
     badge: 'Education · Outreach',
     style: 'history-class-stay-awake',
     category: 'dispatch',
-    description: '3-photo archival collage, bold headline, 3 metric proof points (20 min, Imagery, Sources), and 15-min pitch.',
+    description: 'Archival collage, bold headline, the featured story, and a classroom pitch signed by you.',
     swatch: ['#1E3A8A', '#E2E8F0', '#09090B'],
     supportsFeaturedStory: true,
     generateHtml: generateHistoryClassHtml,
   },
   {
     id: 'major-story-launch-festac',
-    name: 'Launch: Drum Roll (FESTAC \'77)',
+    name: 'Launch: Drum Roll (Major Story Drop)',
     badge: 'Launch · Flagship Drop',
     style: 'major-story-launch-festac',
     category: 'dispatch',
-    description: 'Cinematic full-bleed hero photo, NEW STORY pill, festival feature checklist, and Gangan drum quote card.',
+    description: 'Full-bleed hero photo of the story, NEW STORY pill, its details, and the story\'s own quote when it has one.',
     swatch: ['#11141D', '#EAB308', '#FFFFFF'],
     supportsFeaturedStory: true,
     generateHtml: generateMajorStoryLaunchHtml,
   },
 ];
+
+export const EMAIL_TEMPLATES: EmailTemplate[] = RAW_EMAIL_TEMPLATES.map((template) => ({
+  ...template,
+  generateHtml: escaped(template.generateHtml),
+}));
 
 export const REPLY_TEMPLATES: EmailTemplate[] = [
   EMAIL_TEMPLATES[0], // admin-direct-reply
@@ -482,7 +523,7 @@ export async function sendStoryPublishedEmail(data: {
   requestId?: string;
   voterCount?: number;
 }): Promise<{ success: boolean; error?: string }> {
-  const html = generateYouAskedWeDrummedItUpHtml({
+  const html = escaped(generateYouAskedWeDrummedItUpHtml)({
     recipientName: data.name || data.email.split('@')[0],
     storyTitle: data.storyTitle,
     storyLocation: data.storyLocation,
@@ -505,8 +546,15 @@ export async function sendStoryPublishedEmail(data: {
   });
 }
 
-export async function sendStoryLaunchNewsletterToSubscribers(data: {
-  subscribers: string[];
+export interface StoryNewsletter {
+  subject: string;
+  html: string;
+  template_id: string;
+  template_name: string;
+}
+
+/** The launch newsletter for a story. The server queues it for every active subscriber, once per story. */
+export function buildStoryLaunchNewsletter(data: {
   storyTitle: string;
   storySubtitle?: string;
   storyDuration?: string;
@@ -514,204 +562,70 @@ export async function sendStoryLaunchNewsletterToSubscribers(data: {
   storySlug: string;
   storyImageUrl?: string;
   drumQuote?: string;
-}): Promise<{ success: boolean; sentCount: number; error?: string }> {
-  if (!data.subscribers || data.subscribers.length === 0) {
-    return { success: true, sentCount: 0 };
-  }
-
-  const html = generateMajorStoryLaunchHtml({
-    storyTitle: data.storyTitle,
-    storySubtitle: data.storySubtitle,
-    storyDuration: data.storyDuration,
-    storyChapters: data.storyChapters,
-    storySlug: data.storySlug,
-    storyImageUrl: data.storyImageUrl,
-    drumQuote: data.drumQuote,
-  });
-
-  const BATCH_SIZE = 50;
-  let sentCount = 0;
-  for (let i = 0; i < data.subscribers.length; i += BATCH_SIZE) {
-    const batch = data.subscribers.slice(i, i + BATCH_SIZE);
-    const res = await sendEmail({
-      to: batch,
-      subject: `Drum roll, please: ${data.storyTitle} is live`,
-      html,
-      templateId: 'major-story-launch-festac',
-      templateName: 'Launch: Drum Roll (Major Story Drop)',
-      kind: 'newsletter',
-    });
-    if (res.success) {
-      sentCount += batch.length;
-    }
-  }
-
-  return { success: true, sentCount };
+}): StoryNewsletter {
+  return {
+    subject: `Drum roll, please: ${data.storyTitle} is live`,
+    html: escaped(generateMajorStoryLaunchHtml)({ ...data, recipientName: MERGE_TAGS.name }),
+    template_id: 'major-story-launch-festac',
+    template_name: 'Launch: Drum Roll (Major Story Drop)',
+  };
 }
 
-export async function sendReferralInviteEmail(data: {
-  email: string;
-  name?: string;
-  referralCode: string;
-  friendsCount?: number;
-}): Promise<{ success: boolean; error?: string }> {
-  const html = generateBringAFriendHtml({
-    recipientName: data.name || data.email.split('@')[0],
-    referralCode: data.referralCode,
-    friendsCount: data.friendsCount,
-  });
-  return sendEmail({
-    to: [data.email],
-    subject: "Bring a friend, get a token",
-    html,
-    templateId: 'bring-a-friend-token',
-    templateName: 'Referral: Bring a Friend, Get Token',
-    kind: 'referral',
-    adminName: 'Automated · Referral Invite',
-  });
+function emailDetails(payload: Omit<EmailPayload, 'to'>) {
+  return {
+    from: payload.from || undefined,
+    subject: payload.subject,
+    html: payload.html,
+    attachments: payload.attachments && payload.attachments.length > 0 ? payload.attachments : undefined,
+    template_id: payload.templateId || 'custom',
+    template_name: payload.templateName || payload.templateId || 'Dispatch',
+    category: payload.kind || 'dispatch',
+    admin_name: payload.adminName || 'Towncrier Editorial',
+  };
 }
 
-export async function sendDirectSupportReplyEmail(data: {
-  email: string;
-  name?: string;
-  senderName?: string;
-  subject?: string;
-  replyContent?: string;
-  originalMessage?: string;
-  originalDate?: string;
-}): Promise<{ success: boolean; error?: string }> {
-  const html = generateAdminReplyHtml({
-    recipientName: data.name || data.email.split('@')[0],
-    senderName: data.senderName,
-    subject: data.subject,
-    replyContent: data.replyContent,
-    originalMessage: data.originalMessage,
-    originalDate: data.originalDate,
-  });
-  return sendEmail({
-    to: [data.email],
-    subject: data.subject?.startsWith('Re:') ? data.subject : `Re: ${data.subject || 'Your message to Towncrier'}`,
-    html,
-  });
-}
-
-export async function sendReadingReminderEmail(data: {
-  email: string;
-  name?: string;
-  storyTitle?: string;
-  storyEra?: string;
-  storyRegion?: string;
-  storyImageUrl?: string;
-  storySlug?: string;
-  unfinishedNote?: string;
-}): Promise<{ success: boolean; error?: string }> {
-  const name = data.name || data.email.split('@')[0];
-  const html = generateYouMissedABeatHtml({
-    recipientName: name,
-    storyTitle: data.storyTitle,
-    storyEra: data.storyEra,
-    storyRegion: data.storyRegion,
-    storyImageUrl: data.storyImageUrl,
-    storySlug: data.storySlug,
-    unfinishedNote: data.unfinishedNote,
-  });
-  return sendEmail({
-    to: [data.email],
-    subject: `You missed a beat, ${name}`,
-    html,
-  });
-}
-
-export async function sendMajorStoryLaunchEmail(data: {
-  email: string;
-  name?: string;
-  storyTitle?: string;
-  storySubtitle?: string;
-  storyDuration?: string;
-  storyChapters?: string;
-  storySlug?: string;
-  storyImageUrl?: string;
-  drumQuote?: string;
-}): Promise<{ success: boolean; error?: string }> {
-  const title = data.storyTitle || "FESTAC '77";
-  const html = generateMajorStoryLaunchHtml({
-    recipientName: data.name || data.email.split('@')[0],
-    storyTitle: title,
-    storySubtitle: data.storySubtitle,
-    storyDuration: data.storyDuration,
-    storyChapters: data.storyChapters,
-    storySlug: data.storySlug,
-    storyImageUrl: data.storyImageUrl,
-    drumQuote: data.drumQuote,
-  });
-  return sendEmail({
-    to: [data.email],
-    subject: `Drum roll, please: ${title} is live`,
-    html,
-  });
-}
-
-export async function sendWeirdShelfEmail(data: {
-  email: string;
-  name?: string;
-  countInShelf?: number;
-}): Promise<{ success: boolean; error?: string }> {
-  const html = generateTheWeirdShelfHtml({
-    recipientName: data.name || data.email.split('@')[0],
-    countInShelf: data.countInShelf,
-  });
-  return sendEmail({
-    to: [data.email],
-    subject: 'Four stories that sound fake (they’re not)',
-    html,
-  });
-}
-
-export async function sendEmail(payload: EmailPayload): Promise<{ success: boolean; id?: string; error?: string }> {
-  // The server always sends from the one real mailbox; only the display name in `from` is used.
+/** Sends now, one message per recipient. The server logs each one in the outbox. */
+export async function sendEmail(payload: EmailPayload): Promise<{ success: boolean; error?: string }> {
   const toList = Array.isArray(payload.to) ? payload.to : [payload.to];
-
   try {
-    const json = await apiRequest<{ id: string }>('/api/emails/', {
+    const rows = await apiRequest<{ recipient_email: string; status: string }[]>('/api/emails/', {
       method: 'POST',
       body: JSON.stringify({
-        from: payload.from || undefined,
+        ...emailDetails(payload),
         to: toList,
-        subject: payload.subject,
-        html: payload.html,
         reply_to: payload.replyTo || undefined,
-        attachments: payload.attachments && payload.attachments.length > 0 ? payload.attachments : undefined,
+        in_reply_to: payload.inReplyTo || undefined,
       }),
     });
-    recordOutboxEmail({
-      recipient_email: toList.join(', '),
-      admin_name: payload.adminName || 'Towncrier Editorial',
-      subject: payload.subject,
-      template_id: payload.templateId || 'custom',
-      template_name: payload.templateName || payload.templateId || 'Dispatch',
-      category: payload.kind || 'dispatch',
-      body_preview: cleanEmailSnippet(payload.text || payload.html || '', 3000),
-      status: 'sent',
-      provider_message_id: json.id,
-    }).catch((err) => console.error('Outbox log failed:', err));
-    return { success: true, id: json.id };
-  } catch (err: any) {
-    const networkErr = userMessage(err, "We couldn't send this email. Please try again.");
-    recordOutboxEmail({
-      recipient_email: toList.join(', '),
-      admin_name: payload.adminName || 'Towncrier Editorial',
-      subject: payload.subject,
-      template_id: payload.templateId || 'custom',
-      template_name: payload.templateName || payload.templateId || 'Dispatch',
-      category: payload.kind || 'dispatch',
-      body_preview: `[Failed: ${networkErr}] ${cleanEmailSnippet(payload.text || payload.html || '', 1000)}`,
-      status: 'failed',
-    }).catch(() => {});
-
+    const failed = rows.filter((row) => row.status === 'failed');
+    if (failed.length === 0) return { success: true };
     return {
       success: false,
-      error: networkErr,
+      error:
+        failed.length === rows.length
+          ? "We couldn't send this email. Please try again."
+          : `It didn't reach ${failed.map((row) => row.recipient_email).join(', ')}. Please try again.`,
     };
+  } catch (err: any) {
+    return { success: false, error: userMessage(err, "We couldn't send this email. Please try again.") };
+  }
+}
+
+/**
+ * Queues one email for many readers. The server sends it in the background, one message each,
+ * fills the merge tags per reader, retries failures and leaves out anyone who unsubscribed.
+ */
+export async function queueBroadcast(
+  payload: Omit<EmailPayload, 'to' | 'replyTo' | 'inReplyTo'> & { audience?: 'subscribers'; recipients?: string[] }
+): Promise<{ success: boolean; queued: number; error?: string }> {
+  try {
+    const result = await apiRequest<{ id: string; queued: number }>('/api/broadcasts/', {
+      method: 'POST',
+      body: JSON.stringify({ ...emailDetails(payload), audience: payload.audience, recipients: payload.recipients }),
+    });
+    return { success: true, queued: result.queued };
+  } catch (err: any) {
+    return { success: false, queued: 0, error: userMessage(err, "We couldn't queue this email. Please try again.") };
   }
 }
 
@@ -897,7 +811,7 @@ export async function sendAdminInviteEmail(data: {
     ? `${window.location.origin}/admin/login`
     : 'https://towncrier.ng/admin/login';
 
-  const html = generateAdminInviteHtml({
+  const html = escaped(generateAdminInviteHtml)({
     name: data.name,
     email: data.email,
     dashboardUrl,
@@ -1103,7 +1017,7 @@ export function generateBillingActionEmailHtml(data: BillingActionEmailData): st
 export async function sendBillingActionEmail(
   data: BillingActionEmailData
 ): Promise<{ success: boolean; error?: string }> {
-  const html = generateBillingActionEmailHtml(data);
+  const html = escaped(generateBillingActionEmailHtml)(data);
   const amountFormatted = Number(data.amount || 0).toLocaleString();
 
   const subject =

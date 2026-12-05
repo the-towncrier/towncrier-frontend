@@ -30,8 +30,7 @@ import { normalizeStory } from '../../utils/normalizeStory';
 import { AnimatedSectionWrapper } from './AnimatedSectionWrapper';
 import { templateSections } from '../templates';
 import { Story } from '../../types/story';
-import { sendStoryPublishedEmail, sendStoryLaunchNewsletterToSubscribers } from '../../lib/email';
-import { getSubscribers } from '../../lib/data';
+import { sendStoryPublishedEmail, buildStoryLaunchNewsletter, type StoryNewsletter } from '../../lib/email';
 import { TowncrierMark } from '../brand/TowncrierLogo';
 import { SoundToggle } from '../brand/SoundToggle';
 import { useSound } from '../../contexts/SoundContext';
@@ -336,7 +335,8 @@ interface TemplateStoryEditorProps {
   requesterName?: string;
   requestId?: string;
   onSave: (updatedStory: Story) => void;
-  onPublish: (publishedStory: Story) => void | Promise<void>;
+  /** Saves and publishes; with a newsletter the server queues it for subscribers, once per story. */
+  onPublish: (publishedStory: Story, newsletter?: StoryNewsletter) => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -712,7 +712,8 @@ export function TemplateStoryEditor({
 
   const [showPublishModal, setShowPublishModal] = useState(false);
   const [sendSubscriberNewsletter, setSendSubscriberNewsletter] = useState(true);
-  const [sentSubscribersCount, setSentSubscribersCount] = useState<number | null>(null);
+  const [newsletterQueued, setNewsletterQueued] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
   const [publishSuccess, setPublishSuccess] = useState(false);
   const [insertModalIndex, setInsertModalIndex] = useState<number | null>(null);
   const [modalVariations, setModalVariations] = useState<string[]>([]);
@@ -1134,66 +1135,50 @@ export function TemplateStoryEditor({
     setVideoModalOpen(false);
   };
 
-  // Approve & Publish story
+  // Approve & Publish story: save first, then tell the requester. The newsletter is queued by the server.
   const handleConfirmPublish = async () => {
     setIsPublishing(true);
+    setPublishError(null);
     try {
       const publishedStory = buildCurrentStory('published');
-
-      // 1. Automatically send notification email to requester if this story was requested
-      if (effectiveRequesterEmail) {
-        try {
-          await sendStoryPublishedEmail({
-            email: effectiveRequesterEmail,
-            name: effectiveRequesterName,
+      const newsletter = sendSubscriberNewsletter
+        ? buildStoryLaunchNewsletter({
             storyTitle: aiStory.title,
-            storyLocation: aiStory.place,
-            storyEra: aiStory.period,
+            storySubtitle: aiStory.hook || aiStory.summary,
             storyDuration: `${aiStory.readMinutes || 3} min`,
             storyChapters: `${aiStory.chapters.length} chapters`,
-            storyImageUrl: aiStory.image,
             storySlug: story.slug,
-            requestId: effectiveRequestId || 'R-COMMUNITY',
-          });
-        } catch (mailErr) {
-          console.warn('Could not dispatch publishing email notification:', mailErr);
-        }
+            storyImageUrl: aiStory.image,
+            drumQuote: aiStory.quote?.text,
+          })
+        : undefined;
+
+      const saved = await onPublish(publishedStory, newsletter);
+      if (!saved) {
+        setPublishError("We couldn't publish this story. Nothing was emailed. Please try again.");
+        return;
       }
+      setNewsletterQueued(Boolean(newsletter));
 
-      // 2. Broadcast major story drop newsletter to all active subscribers
-      if (sendSubscriberNewsletter) {
-        try {
-          const subs = await getSubscribers();
-          const activeEmails = subs
-            .filter((s) => s.status === 'active' || !s.status)
-            .map((s) => s.email)
-            .filter(Boolean);
-
-          if (activeEmails.length > 0) {
-            const res = await sendStoryLaunchNewsletterToSubscribers({
-              subscribers: activeEmails,
-              storyTitle: aiStory.title,
-              storySubtitle: aiStory.hook || aiStory.summary,
-              storyDuration: `${aiStory.readMinutes || 3} min`,
-              storyChapters: `${aiStory.chapters.length} chapters`,
-              storySlug: story.slug,
-              storyImageUrl: aiStory.image,
-              drumQuote: aiStory.quote?.text,
-            });
-            if (res.success) {
-              setSentSubscribersCount(res.sentCount);
-            }
-          }
-        } catch (newsErr) {
-          console.warn('Could not dispatch subscriber launch newsletter:', newsErr);
-        }
+      if (effectiveRequesterEmail) {
+        const res = await sendStoryPublishedEmail({
+          email: effectiveRequesterEmail,
+          name: effectiveRequesterName,
+          storyTitle: aiStory.title,
+          storyLocation: aiStory.place,
+          storyEra: aiStory.period,
+          storyDuration: `${aiStory.readMinutes || 3} min`,
+          storyChapters: `${aiStory.chapters.length} chapters`,
+          storyImageUrl: aiStory.image,
+          storySlug: story.slug,
+          requestId: effectiveRequestId ? String(effectiveRequestId).slice(-6).toUpperCase() : undefined,
+        });
+        if (!res.success) console.warn('Could not email the requester:', res.error);
       }
-
-      // 3. Call parent onPublish
-      await onPublish(publishedStory);
       setPublishSuccess(true);
     } catch (err) {
       console.error('Publishing failed:', err);
+      setPublishError("We couldn't publish this story. Please try again.");
     } finally {
       setIsPublishing(false);
     }
@@ -1966,9 +1951,9 @@ export function TemplateStoryEditor({
                 <h3 className="font-tight text-2xl font-bold">Story Released</h3>
                 <p className="mt-2 text-xs text-white/70 leading-relaxed">
                   <strong>{aiStory.title}</strong> is now live in the Towncrier archive.
-                  {sentSubscribersCount !== null && sentSubscribersCount > 0 && (
+                  {newsletterQueued && (
                     <span className="block mt-2 text-emerald-300 font-semibold">
-                      Major story launch newsletter sent to {sentSubscribersCount} subscriber{sentSubscribersCount === 1 ? '' : 's'}.
+                      The launch newsletter is queued for active subscribers. It goes out once per story, even if you publish again.
                     </span>
                   )}
                   {effectiveRequesterEmail && (
@@ -2020,7 +2005,7 @@ export function TemplateStoryEditor({
                         Send newsletter to all active subscribers
                       </span>
                       <p className="text-[11px] text-white/60 mt-0.5 leading-snug">
-                        Sends the <em>"Drum roll, please: {aiStory.title} is live"</em> email newsletter to all subscribers.
+                        Queues the <em>"Drum roll, please: {aiStory.title} is live"</em> newsletter for active subscribers. A story's newsletter only ever goes out once.
                       </p>
                     </div>
                   </label>
@@ -2041,6 +2026,12 @@ export function TemplateStoryEditor({
                       </div>
                     </div>
                   </div>
+                )}
+
+                {publishError && (
+                  <p role="alert" className="mt-4 text-xs font-semibold text-red-300">
+                    {publishError}
+                  </p>
                 )}
 
                 <div className="mt-6 flex justify-center gap-3">

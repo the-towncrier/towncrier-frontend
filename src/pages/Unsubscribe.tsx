@@ -2,58 +2,47 @@ import React, { useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { CheckCircle2Icon, AlertCircleIcon, ArrowLeftIcon, MailXIcon } from 'lucide-react';
-import { unsubscribeSubscriber, addSubscriber } from '../lib/data';
+import { setSubscriptionFromLink } from '../lib/data';
+
+const LINK_HELP = 'Open the unsubscribe link at the bottom of any Towncrier email, or reply to one and ask us to stop.';
 
 export function Unsubscribe() {
   const [searchParams] = useSearchParams();
-  const initialEmail = searchParams.get('email') || '';
+  // A signed token from the email link: only the reader the email was sent to can change their subscription.
+  const token = searchParams.get('token') || '';
 
-  const [email, setEmail] = useState<string>(initialEmail);
+  const [email, setEmail] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(token ? null : LINK_HELP);
   const [resubscribed, setResubscribed] = useState<boolean>(false);
 
   const handleConfirmUnsubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      setErrorMessage('Please enter a valid email address.');
-      return;
-    }
-
+    if (!token) return;
     setIsLoading(true);
     setErrorMessage(null);
-
-    try {
-      const res = await unsubscribeSubscriber(cleanEmail);
-      if (res.success) {
-        setIsSuccess(true);
-      } else {
-        setErrorMessage("We couldn't unsubscribe you just now. Email inbox@thetowncrier.fyi and we'll take you off the list.");
-      }
-    } catch (err: any) {
-      setErrorMessage("We couldn't unsubscribe you just now. Email inbox@thetowncrier.fyi and we'll take you off the list.");
-    } finally {
-      setIsLoading(false);
+    const res = await setSubscriptionFromLink(token, 'unsubscribe');
+    if (res.success) {
+      setEmail(res.email || '');
+      setResubscribed(false);
+      setIsSuccess(true);
+    } else {
+      setErrorMessage(res.error || LINK_HELP);
     }
+    setIsLoading(false);
   };
 
   const handleResubscribe = async () => {
     setIsLoading(true);
     setErrorMessage(null);
-    try {
-      const res = await addSubscriber(email.trim().toLowerCase());
-      if (res.success) {
-        setResubscribed(true);
-      } else {
-        setErrorMessage(res.error || "We couldn't resubscribe you. Please try again.");
-      }
-    } catch (err: any) {
-      setErrorMessage("We couldn't resubscribe you. Please try again.");
-    } finally {
-      setIsLoading(false);
+    const res = await setSubscriptionFromLink(token, 'resubscribe');
+    if (res.success) {
+      setResubscribed(true);
+    } else {
+      setErrorMessage(res.error || "We couldn't resubscribe you. Please try again.");
     }
+    setIsLoading(false);
   };
 
   return (
@@ -109,24 +98,9 @@ export function Unsubscribe() {
               )}
 
               <form onSubmit={handleConfirmUnsubscribe} className="space-y-4">
-                <div>
-                  <label htmlFor="unsub-email" className="block text-xs font-mono uppercase tracking-wider text-canvas/50 mb-1.5">
-                    Email address
-                  </label>
-                  <input
-                    id="unsub-email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@example.com"
-                    className="w-full rounded-2xl border border-white/10 bg-black/40 px-4 py-3 text-sm text-white placeholder-canvas/30 focus:border-crier focus:outline-none focus:ring-1 focus:ring-crier transition-colors"
-                  />
-                </div>
-
                 <button
                   type="submit"
-                  disabled={isLoading}
+                  disabled={isLoading || !token}
                   className="w-full rounded-full bg-red-500 hover:bg-red-600 disabled:opacity-50 text-white font-tight font-bold text-sm py-3.5 px-6 transition-all shadow-lg shadow-red-500/20 flex items-center justify-center gap-2"
                 >
                   {isLoading ? (
@@ -156,8 +130,12 @@ export function Unsubscribe() {
                 You're unsubscribed
               </h2>
               <p className="text-canvas/60 text-sm leading-relaxed mb-6">
-                <span className="text-white font-medium">{email}</span> has been removed from the Towncrier newsletter. You will no longer receive our stories.
+                <span className="text-white font-medium">{email}</span> won't get Towncrier newsletters any more.
               </p>
+
+              {errorMessage && (
+                <p role="alert" className="mb-4 text-xs text-red-400">{errorMessage}</p>
+              )}
 
               {resubscribed ? (
                 <div className="mb-6 p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs font-medium">

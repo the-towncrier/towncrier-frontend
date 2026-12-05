@@ -2,11 +2,12 @@
 // Pixel-accurate implementation of the user's custom designs:
 // 1. First-time Sign Up: "Hear ye, hear ye! You're in."
 // 2. Donation Thank You: "Thank you. You keep the drum beating."
-// 3. Token Purchase Receipt: "11 tokens, loaded (one's on us)"
+// 3. Token Purchase Receipt: "N tokens, loaded"
 // 4. Inactive Re-engagement: "Gangan dozed off waiting for you"
-// 5. Weekly Dispatch: "Talk of the town #12: the rock on your ₦100 note"
+// 5. Weekly Dispatch: "Talk of the town"
 
 import { EmailTemplateData, EmailTemplate } from './email';
+import { optional } from './emailMerge';
 
 const FONT_HEAD = `
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,6 +22,35 @@ function resolveOrigin(): string {
   return typeof window !== 'undefined' && window.location?.origin && !window.location.origin.includes('localhost')
     ? window.location.origin
     : 'https://thetowncrier.fyi';
+}
+
+type Story = NonNullable<EmailTemplateData['stories']>[number];
+
+// One "first move" row in the welcome email: a real story when one is passed, else a generic action with no image.
+function welcomeMove(i: number, data: EmailTemplateData, prefix: string, fallbackLabel: string, fallbackHook: string, fallbackUrl: string): string {
+  const s: Story | undefined = data.stories?.[i];
+  const url = s?.url || fallbackUrl;
+  const label = s?.title ? `${prefix}: ${s.title}` : fallbackLabel;
+  const hook = s ? s.hook || (s.readMinutes ? `${s.readMinutes} min read.` : '') : fallbackHook;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:${i === 2 ? 24 : 12}px; background:#F5F6F8; border-radius:18px;">
+                <tr>
+                  ${s?.image ? `<td style="padding:12px; width:72px; vertical-align:middle;">
+                    <a href="${url}" style="text-decoration:none; display:block;">
+                      <img src="${s.image}" width="68" height="68" alt="${s.title}" style="display:block; width:68px; height:68px; border-radius:14px; object-fit:cover;" />
+                    </a>
+                  </td>` : ''}
+                  <td style="padding:12px 16px 12px ${s?.image ? 4 : 16}px; vertical-align:middle;">
+                    <a href="${url}" style="text-decoration:none; display:block;">
+                    <div style="font-size:14px; font-weight:800; color:#0F131C; letter-spacing:-0.01em;">
+                      <span style="font-family:${MONO}; font-size:12px; font-weight:700; color:#2F68FE; margin-right:6px;">0${i + 1}</span> ${label}
+                    </div>
+                    ${hook ? `<div style="font-size:12px; color:#555E6D; margin-top:3px; line-height:1.4;">
+                      ${hook}
+                    </div>` : ''}
+                    </a>
+                  </td>
+                </tr>
+              </table>`;
 }
 
 // Inline Mascot SVG for Gangan (Happy / Waving)
@@ -77,7 +107,8 @@ export function generateWelcomeYoureInHtml(data: EmailTemplateData): string {
   const origin = resolveOrigin();
   const recipient = data.recipientName || 'Friend';
   const ctaUrl = `${origin}/`;
-  const unsubUrl = data.recipientEmail ? `${origin}/unsubscribe?email=${encodeURIComponent(data.recipientEmail)}` : `${origin}/unsubscribe`;
+  // The server fills this per reader with a signed link.
+  const unsubUrl = '{{unsubscribe_url}}';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -155,62 +186,9 @@ export function generateWelcomeYoureInHtml(data: EmailTemplateData): string {
                 Welcome to Towncrier, ${recipient}. I'm Gangan, the talking drum. I'll be your guide, and occasionally your hype man. Here are three good first moves:
               </p>`}
 
-              <!-- Move 01 -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:12px; background:#F5F6F8; border-radius:18px;">
-                <tr>
-                  <td style="padding:12px; width:72px; vertical-align:middle;">
-                    <a href="${data.stories?.[0]?.url || `${origin}/story/night-nigeria-became-independent`}" style="text-decoration:none; display:block;">
-                      <img src="${data.stories?.[0]?.image || `${origin}/images/independence/lagos-celebrates-1960.jpg`}" width="68" height="68" alt="${data.stories?.[0]?.title || 'Story 1'}" style="display:block; width:68px; height:68px; border-radius:14px; object-fit:cover;" />
-                    </a>
-                  </td>
-                  <td style="padding:12px 16px 12px 4px; vertical-align:middle;">
-                    <div style="font-size:14px; font-weight:800; color:#0F131C; letter-spacing:-0.01em;">
-                      <span style="font-family:${MONO}; font-size:12px; font-weight:700; color:#2F68FE; margin-right:6px;">01</span> ${data.stories?.[0]?.title ? `Read: ${data.stories[0].title}` : 'Read a story'}
-                    </div>
-                    <div style="font-size:12px; color:#555E6D; margin-top:3px; line-height:1.4;">
-                      ${data.stories?.[0]?.hook || (data.stories?.[0]?.title ? `Step into ${data.stories[0].title}.` : 'Start with <em>The Night Nigeria Became Independent</em>.')}
-                    </div>
-                  </td>
-                </tr>
-              </table>
-
-              <!-- Move 02 -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:12px; background:#F5F6F8; border-radius:18px;">
-                <tr>
-                  <td style="padding:12px; width:72px; vertical-align:middle;">
-                    <a href="${data.stories?.[1]?.url || `${origin}/studio`}" style="text-decoration:none; display:block;">
-                      <img src="${data.stories?.[1]?.image || `${origin}/images/stories/mansa-musa-catalan.jpg`}" width="68" height="68" alt="${data.stories?.[1]?.title || 'Story 2'}" style="display:block; width:68px; height:68px; border-radius:14px; object-fit:cover;" />
-                    </a>
-                  </td>
-                  <td style="padding:12px 16px 12px 4px; vertical-align:middle;">
-                    <div style="font-size:14px; font-weight:800; color:#0F131C; letter-spacing:-0.01em;">
-                      <span style="font-family:${MONO}; font-size:12px; font-weight:700; color:#2F68FE; margin-right:6px;">02</span> ${data.stories?.[1]?.title ? `Featured: ${data.stories[1].title}` : 'Ask Gangan'}
-                    </div>
-                    <div style="font-size:12px; color:#555E6D; margin-top:3px; line-height:1.4;">
-                      ${data.stories?.[1]?.hook || (data.stories?.[1]?.title ? `Read the full piece (${data.stories[1].readMinutes || 10} min).` : 'Name any African story in AI Studio. Your first token is on us.')}
-                    </div>
-                  </td>
-                </tr>
-              </table>
-
-              <!-- Move 03 -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:24px; background:#F5F6F8; border-radius:18px;">
-                <tr>
-                  <td style="padding:12px; width:72px; vertical-align:middle;">
-                    <a href="${data.stories?.[2]?.url || `${origin}/request`}" style="text-decoration:none; display:block;">
-                      <img src="${data.stories?.[2]?.image || `${origin}/images/stories/research-2000.jpg`}" width="68" height="68" alt="${data.stories?.[2]?.title || 'Story 3'}" style="display:block; width:68px; height:68px; border-radius:14px; object-fit:cover;" />
-                    </a>
-                  </td>
-                  <td style="padding:12px 16px 12px 4px; vertical-align:middle;">
-                    <div style="font-size:14px; font-weight:800; color:#0F131C; letter-spacing:-0.01em;">
-                      <span style="font-family:${MONO}; font-size:12px; font-weight:700; color:#2F68FE; margin-right:6px;">03</span> ${data.stories?.[2]?.title ? `Archival: ${data.stories[2].title}` : 'Request one'}
-                    </div>
-                    <div style="font-size:12px; color:#555E6D; margin-top:3px; line-height:1.4;">
-                      ${data.stories?.[2]?.hook || (data.stories?.[2]?.title ? `Explore this archive (${data.stories[2].readMinutes || 12} min).` : 'Tell us what we should dig into next.')}
-                    </div>
-                  </td>
-                </tr>
-              </table>
+              ${welcomeMove(0, data, 'Read', 'Read a story', 'Pick any story from the library.', `${origin}/stories`)}
+              ${welcomeMove(1, data, 'Featured', 'Ask Gangan', 'Name any African story in AI Studio.', `${origin}/studio`)}
+              ${welcomeMove(2, data, 'Archival', 'Request one', 'Tell us what we should dig into next.', `${origin}/request`)}
 
               <!-- Primary CTA Button -->
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -269,9 +247,10 @@ export function generateWelcomeYoureInHtml(data: EmailTemplateData): string {
 export function generateDonationThankYouHtml(data: EmailTemplateData & { amountFormatted?: string }): string {
   const origin = resolveOrigin();
   const recipient = data.recipientName || 'Patron';
-  const amountStr = data.amountFormatted || '10,000';
+  const amountStr = data.amountFormatted;
   const ctaUrl = data.storyUrl || `${origin}/support`;
-  const unsubUrl = data.recipientEmail ? `${origin}/unsubscribe?email=${encodeURIComponent(data.recipientEmail)}` : `${origin}/unsubscribe`;
+  // The server fills this per reader with a signed link.
+  const unsubUrl = '{{unsubscribe_url}}';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -310,48 +289,8 @@ export function generateDonationThankYouHtml(data: EmailTemplateData & { amountF
           <tr>
             <td style="padding-top:20px; font-size:14px; line-height:1.6; color:#161B26;">
               <p style="margin:0 0 20px 0;">
-                ${recipient}, your <strong>₦${amountStr}</strong> just landed. Towncrier has no ads, so stories like the Aba Women's War only exist because readers like you chip in. Here's exactly where it goes:
+                ${recipient}, your ${amountStr ? `<strong>₦${amountStr}</strong> ` : ''}support just landed. Towncrier has no ads, so our stories only exist because readers like you chip in.
               </p>
-
-              <!-- Budget Breakdown Progress Bar -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:16px;">
-                <tr>
-                  <td style="height:12px; border-radius:999px; overflow:hidden; background:#E2E6EE; font-size:0;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="height:12px;">
-                      <tr>
-                        <td style="width:45%; background-color:#0F131C;"></td>
-                        <td style="width:30%; background-color:#2F68FE;"></td>
-                        <td style="width:15%; background-color:#9DB4F0;"></td>
-                        <td style="width:10%; background-color:#D0D6E2;"></td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-              </table>
-
-              <!-- Budget Legend List -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:12px; line-height:2.1; color:#3A4150; margin-bottom:28px;">
-                <tr>
-                  <td width="16"><span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#0F131C;"></span></td>
-                  <td>Archive research & licensing</td>
-                  <td align="right" style="font-family:${MONO}; font-weight:700;">45%</td>
-                </tr>
-                <tr>
-                  <td width="16"><span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#2F68FE;"></span></td>
-                  <td>Writers, editors & fact-checkers</td>
-                  <td align="right" style="font-family:${MONO}; font-weight:700;">30%</td>
-                </tr>
-                <tr>
-                  <td width="16"><span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#9DB4F0;"></span></td>
-                  <td>Design, sound & narration</td>
-                  <td align="right" style="font-family:${MONO}; font-weight:700;">15%</td>
-                </tr>
-                <tr>
-                  <td width="16"><span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#D0D6E2;"></span></td>
-                  <td>Keeping the lights on</td>
-                  <td align="right" style="font-family:${MONO}; font-weight:700;">10%</td>
-                </tr>
-              </table>
 
               <!-- Drum Quote Card -->
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FAF8F5; border:1px solid #EBE4DA; border-radius:18px; padding:16px; margin-bottom:28px;">
@@ -413,28 +352,28 @@ export function generateDonationThankYouHtml(data: EmailTemplateData & { amountF
 }
 
 // =============================================================
-// 3. TOKEN RECEIPT: "11 tokens, loaded (one's on us)"
+// 3. TOKEN RECEIPT: "N tokens, loaded"
 // =============================================================
 export function generateTokenReceiptHtml(data: EmailTemplateData & {
   tokenCount?: number;
   priceFormatted?: string;
   receiptNumber?: string;
-  totalTokens?: number;
 }): string {
   const origin = resolveOrigin();
-  const tokenCount = data.tokenCount || 10;
-  const totalTokens = data.totalTokens || tokenCount + 1;
-  const price = data.priceFormatted || '5,000';
-  const receiptNo = data.receiptNumber || `TC-${Date.now().toString().slice(-6)}`;
+  const tokenCount = data.tokenCount;
+  const tokensLeft = data.tokensLeft;
+  const price = data.priceFormatted;
+  const receiptNo = data.receiptNumber;
   const ctaUrl = `${origin}/studio`;
-  const unsubUrl = data.recipientEmail ? `${origin}/unsubscribe?email=${encodeURIComponent(data.recipientEmail)}` : `${origin}/unsubscribe`;
+  // The server fills this per reader with a signed link.
+  const unsubUrl = '{{unsubscribe_url}}';
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${totalTokens} tokens, loaded (one's on us)</title>
+  <title>${tokenCount ? `${tokenCount} tokens` : 'Tokens'}, loaded</title>
   ${FONT_HEAD}
 </head>
 <body style="margin:0; padding:32px 16px; background-color:#EBECEF; font-family:${SANS}; color:#0F131C; -webkit-font-smoothing:antialiased;">
@@ -451,11 +390,11 @@ export function generateTokenReceiptHtml(data: EmailTemplateData & {
                   <td>
                     <span style="font-family:${SANS}; font-size:18px; font-weight:800; color:#0F131C; letter-spacing:-0.03em;">towncrier</span>
                   </td>
-                  <td align="right">
+                  ${receiptNo ? `<td align="right">
                     <span style="font-family:${MONO}; font-size:11px; color:#737C90;">
                       Receipt #${receiptNo}
                     </span>
-                  </td>
+                  </td>` : ''}
                 </tr>
               </table>
             </td>
@@ -485,7 +424,7 @@ export function generateTokenReceiptHtml(data: EmailTemplateData & {
           <tr>
             <td style="padding-top:24px;">
               <h1 style="font-family:${SANS}; font-size:42px; line-height:0.95; font-weight:900; color:#0F131C; margin:0; letter-spacing:-0.03em;">
-                ${totalTokens} tokens, loaded.
+                ${tokenCount ? `${tokenCount} tokens` : 'Tokens'}, loaded.
               </h1>
               <p style="font-size:13px; line-height:1.5; color:#555E6D; margin:8px 0 20px 0;">
                 Payment received. Each token turns one prompt into a full interactive story.
@@ -501,29 +440,18 @@ export function generateTokenReceiptHtml(data: EmailTemplateData & {
                   <td style="font-family:${MONO}; font-size:10px; color:#737C90;">
                     ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
                   </td>
-                  <td align="right" style="font-family:${MONO}; font-size:10px; color:#737C90;">
-                    Card •••• 4021
-                  </td>
                 </tr>
                 <tr>
                   <td colspan="2" style="padding-top:14px; border-top:1px solid #EBECEF; margin-top:10px;">
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:12px; line-height:2.0; color:#161B26;">
-                      <tr>
+                      ${tokenCount ? `<tr>
                         <td>Story token pack × ${tokenCount}</td>
-                        <td align="right" style="font-family:${MONO}; font-weight:600;">₦${price}</td>
-                      </tr>
-                      <tr>
-                        <td>Bonus token (first purchase)</td>
-                        <td align="right" style="font-family:${MONO}; font-weight:600; color:#2F68FE;">₦0</td>
-                      </tr>
-                      <tr>
-                        <td style="color:#737C90;">VAT (7.5%) included</td>
-                        <td align="right" style="font-family:${MONO}; color:#737C90;">₦349</td>
-                      </tr>
+                        ${price ? `<td align="right" style="font-family:${MONO}; font-weight:600;">₦${price}</td>` : ''}
+                      </tr>` : ''}
                     </table>
                   </td>
                 </tr>
-                <tr>
+                ${price ? `<tr>
                   <td colspan="2" style="padding-top:16px; border-top:1px solid #EBECEF;">
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                       <tr>
@@ -536,7 +464,7 @@ export function generateTokenReceiptHtml(data: EmailTemplateData & {
                       </tr>
                     </table>
                   </td>
-                </tr>
+                </tr>` : ''}
               </table>
             </td>
           </tr>
@@ -551,9 +479,9 @@ export function generateTokenReceiptHtml(data: EmailTemplateData & {
                       Spend one in AI Studio →
                     </a>
                   </td>
-                  <td style="width:38%; text-align:center; font-family:${MONO}; font-size:11px; font-weight:700; color:#737C90;">
-                    Balance: ${totalTokens} tokens
-                  </td>
+                  ${tokensLeft !== undefined && tokensLeft !== '' ? `<td style="width:38%; text-align:center; font-family:${MONO}; font-size:11px; font-weight:700; color:#737C90;">
+                    ${optional('tokens_left', `Balance: ${tokensLeft} tokens`)}
+                  </td>` : ''}
                 </tr>
               </table>
             </td>
@@ -594,9 +522,11 @@ export function generateTokenReceiptHtml(data: EmailTemplateData & {
 // =============================================================
 export function generateGanganDozedOffHtml(data: EmailTemplateData): string {
   const origin = resolveOrigin();
+  const drops = (data.stories || []).slice(0, 3);
   const recipient = data.recipientName || 'Friend';
   const ctaUrl = `${origin}/studio`;
-  const unsubUrl = data.recipientEmail ? `${origin}/unsubscribe?email=${encodeURIComponent(data.recipientEmail)}` : `${origin}/unsubscribe`;
+  // The server fills this per reader with a signed link.
+  const unsubUrl = '{{unsubscribe_url}}';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -645,58 +575,29 @@ export function generateGanganDozedOffHtml(data: EmailTemplateData): string {
                 <span style="font-family:${SERIF}; font-style:italic; font-size:28px; color:#9DB4F0; font-weight:normal;">waiting for you.</span>
               </h1>
               <p style="font-size:13px; line-height:1.6; color:#9BA3AF; margin:14px 0 28px 0;">
-                It's been a month, ${recipient}. Four stories have dropped since you last visited. He's been saving you a seat.
+                ${recipient}, ${drops.length ? `here ${drops.length === 1 ? 'is 1 story' : `are ${drops.length} stories`} you may have missed` : 'there are new stories waiting for you'}. He's been saving you a seat.
               </p>
             </td>
           </tr>
 
-          <!-- Story Drop Cards -->
+          ${drops.length ? `<!-- Story Drop Cards -->
           <tr>
-            <td>
-              <!-- Drop 1 -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:12px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:16px; padding:12px;">
+            <td style="padding-bottom:12px;">
+              ${drops.map((st) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:12px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:16px; padding:12px;">
                 <tr>
-                  <td width="72" style="vertical-align:middle;">
-                    <img src="${origin}/images/festac/crowd.jpg" alt="FESTAC" width="64" height="48" style="display:block; border-radius:10px; object-fit:cover;">
-                  </td>
+                  ${st.image ? `<td width="72" style="vertical-align:middle;">
+                    <a href="${st.url}"><img src="${st.image}" alt="${st.title}" width="64" height="48" style="display:block; border-radius:10px; object-fit:cover;"></a>
+                  </td>` : ''}
                   <td style="vertical-align:middle; padding-left:10px;">
-                    <span style="font-family:${MONO}; font-size:10px; color:#2F68FE; text-transform:uppercase; font-weight:700;">NEW · Culture</span>
-                    <div style="font-size:14px; font-weight:700; color:#FFFFFF;">FESTAC '77</div>
-                    <div style="font-size:11px; color:#737C90;">22 min · When the world came to Lagos</div>
+                    <span style="font-family:${MONO}; font-size:10px; color:#2F68FE; text-transform:uppercase; font-weight:700;">NEW${st.category ? ` · ${st.category}` : ''}</span>
+                    <div style="font-size:14px; font-weight:700; color:#FFFFFF;"><a href="${st.url}" style="color:#FFFFFF; text-decoration:none;">${st.title}</a></div>
+                    ${st.readMinutes || st.hook ? `<div style="font-size:11px; color:#737C90;">${[st.readMinutes ? `${st.readMinutes} min` : '', st.hook || ''].filter(Boolean).join(' · ')}</div>` : ''}
                   </td>
                 </tr>
-              </table>
-
-              <!-- Drop 2 -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:12px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:16px; padding:12px;">
-                <tr>
-                  <td width="72" style="vertical-align:middle;">
-                    <img src="${origin}/images/stories/emu-war-lewis-gun.jpg" alt="The Emu War" width="64" height="48" style="display:block; border-radius:10px; object-fit:cover;">
-                  </td>
-                  <td style="vertical-align:middle; padding-left:10px;">
-                    <span style="font-family:${MONO}; font-size:10px; color:#2F68FE; text-transform:uppercase; font-weight:700;">NEW · Weird</span>
-                    <div style="font-size:14px; font-weight:700; color:#FFFFFF;">The Emu War</div>
-                    <div style="font-size:11px; color:#737C90;">14 min · The birds won</div>
-                  </td>
-                </tr>
-              </table>
-
-              <!-- Drop 3 -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:24px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:16px; padding:12px;">
-                <tr>
-                  <td width="72" style="vertical-align:middle;">
-                    <img src="${origin}/images/stories/research-oil.jpg" alt="1973 Oil Boom" width="64" height="48" style="display:block; border-radius:10px; object-fit:cover;">
-                  </td>
-                  <td style="vertical-align:middle; padding-left:10px;">
-                    <span style="font-family:${MONO}; font-size:10px; color:#2F68FE; text-transform:uppercase; font-weight:700;">NEW · History</span>
-                    <div style="font-size:14px; font-weight:700; color:#FFFFFF;">The 1973 Oil Boom</div>
-                    <div style="font-size:11px; color:#737C90;">18 min · Nigeria changed, fast</div>
-                  </td>
-                </tr>
-              </table>
+              </table>`).join('')}
             </td>
           </tr>
-
+` : ''}
           <!-- CTA Button -->
           <tr>
             <td>
@@ -710,7 +611,7 @@ export function generateGanganDozedOffHtml(data: EmailTemplateData): string {
                 </tr>
                 <tr>
                   <td align="center" style="padding-top:14px; font-size:11px; color:#737C90;">
-                    Too many emails? <a href="${origin}" style="color:#9DB4F0; text-decoration:underline;">Switch to monthly</a>
+                    Too many emails? <a href="${unsubUrl}" style="color:#9DB4F0; text-decoration:underline;">Unsubscribe</a>
                   </td>
                 </tr>
               </table>
@@ -748,20 +649,24 @@ export function generateGanganDozedOffHtml(data: EmailTemplateData): string {
 }
 
 // =============================================================
-// 5. WEEKLY DISPATCH: "Talk of the town #12: the rock on your ₦100 note"
+// 5. WEEKLY DISPATCH: "Talk of the town"
 // =============================================================
-export function generateTalkOfTheTownHtml(data: EmailTemplateData & { issueNo?: number }): string {
+export function generateTalkOfTheTownHtml(data: EmailTemplateData): string {
   const origin = resolveOrigin();
-  const issueNo = data.issueNo || 12;
+  const pickTitle = data.storyTitle;
+  const pickImg = data.storyImageUrl || data.storyImage;
+  const pickUrl = data.storyUrl || (data.storySlug ? `${origin}/story/${data.storySlug}` : `${origin}/stories`);
+  const pickMeta = [data.storyDuration || (data.readMinutes ? `${data.readMinutes} min` : ''), data.category].filter(Boolean).join(' · ');
   const ctaUrl = `${origin}/stories`;
-  const unsubUrl = data.recipientEmail ? `${origin}/unsubscribe?email=${encodeURIComponent(data.recipientEmail)}` : `${origin}/unsubscribe`;
+  // The server fills this per reader with a signed link.
+  const unsubUrl = '{{unsubscribe_url}}';
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Talk of the Town #${issueNo}: the rock on your ₦100 note</title>
+  <title>${data.subject || 'Talk of the Town'}</title>
   ${FONT_HEAD}
 </head>
 <body style="margin:0; padding:32px 16px; background-color:#0B0E14; font-family:${SANS}; color:#FFFFFF; -webkit-font-smoothing:antialiased;">
@@ -783,7 +688,7 @@ export function generateTalkOfTheTownHtml(data: EmailTemplateData & { issueNo?: 
                   </td>
                   <td align="right" style="vertical-align:top;">
                     <div style="font-family:${MONO}; font-size:10px; color:#737C90;">
-                      No. ${issueNo} · ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
                     </div>
                   </td>
                 </tr>
@@ -791,59 +696,58 @@ export function generateTalkOfTheTownHtml(data: EmailTemplateData & { issueNo?: 
             </td>
           </tr>
 
-          <!-- Section 01: Fact of the Week (Royal Blue Card with Zuma Rock) -->
+          ${data.headline ? `<!-- Section 01: Fact of the Week -->
           <tr>
             <td style="padding-top:28px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#2F68FE; border-radius:20px; padding:22px; color:#FFFFFF;">
                 <tr>
                   <td>
                     <div style="font-family:${MONO}; font-size:10px; font-weight:700; color:rgba(255,255,255,0.7); text-transform:uppercase; letter-spacing:0.05em; margin-bottom:8px;">
-                      01 · FACT OF THE WEEK
+                      FACT OF THE WEEK
                     </div>
-                    <div style="font-size:20px; line-height:1.25; font-weight:800; margin-bottom:14px;">
-                      The rock on your ₦100 note is real. It's Zuma Rock, just outside Abuja.
+                    <div style="font-size:20px; line-height:1.25; font-weight:800;">
+                      ${data.headline}
                     </div>
-                    <img src="${origin}/images/stories/admin-placeholder.jpg" alt="Zuma Rock" width="100%" style="display:block; border-radius:12px; max-height:220px; object-fit:cover;">
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
-
-          <!-- Section 02: Story Pick -->
+` : ''}
+          ${pickTitle ? `<!-- Section 02: Story Pick -->
           <tr>
             <td style="padding-top:24px;">
               <div style="font-family:${MONO}; font-size:10px; color:#737C90; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:10px;">
-                02 · STORY PICK
+                STORY PICK
               </div>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:16px; padding:12px;">
                 <tr>
-                  <td width="72" style="vertical-align:middle;">
-                    <img src="${origin}/images/nollywood/cassette.jpg" alt="Nollywood" width="64" height="48" style="display:block; border-radius:10px; object-fit:cover;">
-                  </td>
+                  ${pickImg ? `<td width="72" style="vertical-align:middle;">
+                    <a href="${pickUrl}"><img src="${pickImg}" alt="${pickTitle}" width="64" height="48" style="display:block; border-radius:10px; object-fit:cover;"></a>
+                  </td>` : ''}
                   <td style="vertical-align:middle; padding-left:12px;">
                     <div style="font-size:14px; font-weight:700; color:#FFFFFF;">
-                      How Nollywood started with one VHS tape
+                      <a href="${pickUrl}" style="color:#FFFFFF; text-decoration:none;">${pickTitle}</a>
                     </div>
-                    <div style="font-size:11px; color:#737C90; margin-top:2px;">
-                      16 min · People, Culture
-                    </div>
+                    ${pickMeta ? `<div style="font-size:11px; color:#737C90; margin-top:2px;">
+                      ${pickMeta}
+                    </div>` : ''}
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
-
-          <!-- Section 03: Prompt of the Week -->
+` : ''}
+          ${data.storyPrompt ? `<!-- Section 03: Prompt of the Week -->
           <tr>
             <td style="padding-top:24px;">
               <div style="font-family:${MONO}; font-size:10px; color:#737C90; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:10px;">
-                03 · PROMPT OF THE WEEK
+                PROMPT OF THE WEEK
               </div>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FFFFFF; border-radius:999px; padding:12px 18px;">
                 <tr>
                   <td style="font-size:13px; font-weight:600; color:#0F131C;">
-                    Tell me how highlife took over Lagos
+                    ${data.storyPrompt}
                   </td>
                   <td align="right" style="width:24px;">
                     <span style="font-size:14px; color:#2F68FE; font-weight:700;">↗</span>
@@ -852,7 +756,7 @@ export function generateTalkOfTheTownHtml(data: EmailTemplateData & { issueNo?: 
               </table>
             </td>
           </tr>
-
+` : ''}
           <!-- Section 04: Gangan's Pun -->
           <tr>
             <td style="padding-top:24px;">
@@ -863,7 +767,7 @@ export function generateTalkOfTheTownHtml(data: EmailTemplateData & { issueNo?: 
                   </td>
                   <td style="vertical-align:middle; padding-left:14px;">
                     <div style="font-family:${MONO}; font-size:10px; color:#737C90; text-transform:uppercase; margin-bottom:4px;">
-                      04 · GANGAN'S PUN
+                      GANGAN'S PUN
                     </div>
                     <div style="font-family:${SERIF}; font-style:italic; font-size:16px; line-height:1.35; color:#FFFFFF;">
                       "Why did the drum get promoted? It kept beating expectations."
