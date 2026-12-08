@@ -168,7 +168,7 @@ export function Unsubscribe() {
       {/* Clean Footer */}
       <footer className="border-t border-white/10 px-6 py-4 text-center">
         <p className="text-xs text-canvas/40 font-mono">
-          Towncrier · 14 Broad Street, Lagos Island, Nigeria · Stories that echo across generations.
+          Towncrier · Stories that echo across generations.
         </p>
       </footer>
     </div>

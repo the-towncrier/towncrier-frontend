@@ -7,7 +7,8 @@ Plan: backend on Google Cloud Run in `europe-west3` (decision 0006 in `towncrier
 ## Before launch
 
 - [ ] Phases 3 (Money) and 4 (AI Studio) of the audit are done, or deliberately left for after launch.
-- [ ] Everything in [known-gaps.md](known-gaps.md) that must not go live is fixed (at least the footer address).
+- [ ] Everything in [known-gaps.md](known-gaps.md) that must not go live is fixed.
+- [ ] Decide whether newsletters need a postal address in the footer (the US CAN-SPAM Act expects one). The made-up address was removed on 2026-12-08; a NIPOST P.O. box is the cheap option. If you add one, put it in the email templates on both sides.
 - [ ] Rotate every secret that was used on Staging or on a laptop: Django secret key, Brevo API and SMTP keys, the webhook secret, Paystack keys, Gemini, Groq and Unsplash keys.
 
 ## Database (Neon)

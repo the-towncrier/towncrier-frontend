@@ -224,8 +224,7 @@ export function generateWelcomeYoureInHtml(data: EmailTemplateData): string {
                 </tr>
                 <tr>
                   <td colspan="2" style="padding-top:14px; font-size:10px; color:#8C95A6; line-height:1.5;">
-                    You're getting this because you just joined Towncrier. <a href="${origin}" style="color:#737C90; text-decoration:underline;">Visit website</a> · <a href="${unsubUrl}" style="color:#737C90; text-decoration:underline;">Unsubscribe</a><br>
-                    Towncrier, 14 Broad Street, Lagos Island, Nigeria
+                    You're getting this because you just joined Towncrier. <a href="${origin}" style="color:#737C90; text-decoration:underline;">Visit website</a> · <a href="${unsubUrl}" style="color:#737C90; text-decoration:underline;">Unsubscribe</a>
                   </td>
                 </tr>
               </table>
@@ -334,8 +333,7 @@ export function generateDonationThankYouHtml(data: EmailTemplateData & { amountF
                 </tr>
                 <tr>
                   <td colspan="2" style="padding-top:12px; font-size:10px; color:#9BA3AF; line-height:1.5;">
-                    You're getting this because you supported Towncrier · <a href="${origin}" style="color:#737C90; text-decoration:underline;">Visit website</a> · <a href="${unsubUrl}" style="color:#737C90; text-decoration:underline;">Unsubscribe</a><br>
-                    Towncrier, 14 Broad Street, Lagos Island, Nigeria
+                    You're getting this because you supported Towncrier · <a href="${origin}" style="color:#737C90; text-decoration:underline;">Visit website</a> · <a href="${unsubUrl}" style="color:#737C90; text-decoration:underline;">Unsubscribe</a>
                   </td>
                 </tr>
               </table>
@@ -501,8 +499,7 @@ export function generateTokenReceiptHtml(data: EmailTemplateData & {
                 </tr>
                 <tr>
                   <td colspan="2" style="padding-top:12px; font-size:10px; color:#9BA3AF; line-height:1.5;">
-                    This receipt is for your records · <a href="${origin}" style="color:#737C90; text-decoration:underline;">Visit website</a> · <a href="${unsubUrl}" style="color:#737C90; text-decoration:underline;">Unsubscribe</a><br>
-                    Towncrier, 14 Broad Street, Lagos Island, Nigeria
+                    This receipt is for your records · <a href="${origin}" style="color:#737C90; text-decoration:underline;">Visit website</a> · <a href="${unsubUrl}" style="color:#737C90; text-decoration:underline;">Unsubscribe</a>
                   </td>
                 </tr>
               </table>
@@ -632,8 +629,7 @@ export function generateGanganDozedOffHtml(data: EmailTemplateData): string {
                 </tr>
                 <tr>
                   <td colspan="2" style="padding-top:12px; font-size:10px; color:#737C90; line-height:1.5;">
-                    You're getting this because you signed up for Towncrier stories · <a href="${origin}" style="color:#9DB4F0; text-decoration:underline;">Visit website</a> · <a href="${unsubUrl}" style="color:#9DB4F0; text-decoration:underline;">Unsubscribe</a><br>
-                    Towncrier, 14 Broad Street, Lagos Island, Nigeria
+                    You're getting this because you signed up for Towncrier stories · <a href="${origin}" style="color:#9DB4F0; text-decoration:underline;">Visit website</a> · <a href="${unsubUrl}" style="color:#9DB4F0; text-decoration:underline;">Unsubscribe</a>
                   </td>
                 </tr>
               </table>
@@ -801,8 +797,7 @@ export function generateTalkOfTheTownHtml(data: EmailTemplateData): string {
                 </tr>
                 <tr>
                   <td colspan="2" style="padding-top:12px; font-size:10px; color:#737C90; line-height:1.5;">
-                    You're getting this because you signed up for Towncrier stories · <a href="${origin}" style="color:#9DB4F0; text-decoration:underline;">Visit website</a> · <a href="${unsubUrl}" style="color:#9DB4F0; text-decoration:underline;">Unsubscribe</a><br>
-                    Towncrier, 14 Broad Street, Lagos Island, Nigeria
+                    You're getting this because you signed up for Towncrier stories · <a href="${origin}" style="color:#9DB4F0; text-decoration:underline;">Visit website</a> · <a href="${unsubUrl}" style="color:#9DB4F0; text-decoration:underline;">Unsubscribe</a>
                   </td>
                 </tr>
               </table>
