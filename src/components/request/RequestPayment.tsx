@@ -12,7 +12,7 @@ interface RequestPaymentProps {
   requestText: string;
   requestType: string;
   why?: string;
-  userEmail?: string;
+  userEmail: string;
   outcome?: 'success' | 'error';
   onClose: () => void;
   onPaid: (amount: number, reference: string) => void;
@@ -54,7 +54,7 @@ export function RequestPayment({ open, requestText, requestType, why = '', userE
     try {
       const paid = await startPayment({
         kind: 'story_request',
-        email: userEmail?.trim() || 'requester@towncrier.ng',
+        email: userEmail,
         amount: value,
         topic: requestText,
         why,
