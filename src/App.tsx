@@ -12,6 +12,7 @@ import { Brand } from './pages/Brand';
 import { AdminLogin } from './pages/AdminLogin';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { Unsubscribe } from './pages/Unsubscribe';
+import { CancelMonthly } from './pages/CancelMonthly';
 import { PrivacyPolicy } from './pages/PrivacyPolicy';
 import { TermsOfService } from './pages/TermsOfService';
 import { RefundPolicy } from './pages/RefundPolicy';
@@ -110,6 +111,7 @@ function AnimatedRoutes({ requestPaymentOutcome }: { requestPaymentOutcome?: 'su
         <Route path="/support" element={<Support />} />
         <Route path="/brand" element={<Brand />} />
         <Route path="/unsubscribe" element={<Unsubscribe />} />
+        <Route path="/cancel-monthly" element={<CancelMonthly />} />
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/admin" element={<AdminDashboard />} />
         <Route path="/privacy" element={<PrivacyPolicy />} />

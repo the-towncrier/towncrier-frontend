@@ -66,7 +66,7 @@ export function StoryPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, adminRole, openAuthModal } = useAuth();
-  const { tokens, isUnlimited, useToken, openTokenModal } = useTokens();
+  const { tokens, isUnlimited, ready: tokensReady, isUnlocked, unlockStory, openTokenModal } = useTokens();
   const canGoBack = location.key !== 'default';
 
   // Seed story + script from every fast-path cache before hitting the backend
@@ -98,14 +98,6 @@ export function StoryPage() {
   const [isPublishing, setIsPublishing] = useState(false);
   const [publishFailed, setPublishFailed] = useState(false);
   const [publishedSuccess, setPublishedSuccess] = useState(false);
-
-  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(`unlocked_${slug}`) === 'true';
-    } catch {
-      return false;
-    }
-  });
 
   // Silently sync from the backend / local archive in background
   // If we already have a cached story, don't block the UI — update quietly
@@ -145,7 +137,7 @@ export function StoryPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
-  if (isLoadingLive && !story) {
+  if ((isLoadingLive && !story) || (story?.isUserStory && !tokensReady)) {
     return <StoryLoader />;
   }
 
@@ -170,22 +162,14 @@ export function StoryPage() {
 
   // Check if this is a user-created community story that requires 1 token to unlock
   const isAuthor = Boolean(user && story.authorId === user.id);
-  const isLocked = story.isUserStory && !isAuthor && !isUnlimited && !isUnlocked && !isFromAdmin;
+  const isLocked = story.isUserStory && !isAuthor && !isUnlimited && !isUnlocked(slug) && !isFromAdmin;
 
-  const handleUnlockStory = () => {
+  const handleUnlockStory = async () => {
     if (!user) {
       openAuthModal('signin');
       return;
     }
-    const hasToken = useToken();
-    if (hasToken) {
-      try {
-        localStorage.setItem(`unlocked_${slug}`, 'true');
-      } catch {}
-      setIsUnlocked(true);
-    } else {
-      openTokenModal();
-    }
+    await unlockStory(slug);
   };
 
   const handlePublishNow = async () => {

@@ -3,9 +3,8 @@ import PaystackPop from '@paystack/inline-js';
 export interface PaystackPaymentOptions {
   email: string;
   amount: number; // in Naira (₦)
-  currency?: string; // 'NGN'
-  reference?: string;
-  metadata?: Record<string, any>;
+  reference: string; // always created by our server first
+  plan?: string; // monthly gifts: Paystack charges the plan's amount every month
   onSuccess: (transaction: { reference: string; status: string; [key: string]: any }) => void;
   onCancel?: () => void;
 }
@@ -17,45 +16,19 @@ export function openPaystackModal(options: PaystackPaymentOptions) {
     return;
   }
 
-  const ref =
-    options.reference ||
-    `TC-${Date.now().toString(36).toUpperCase()}-${Math.floor(Math.random() * 1000)}`;
-
-  const cleanEmail =
-    options.email && /^\S+@\S+\.\S+$/.test(options.email.trim())
-      ? options.email.trim()
-      : 'donor@towncrier.ng';
-
   try {
     const paystack = new PaystackPop();
     paystack.newTransaction({
       key: publicKey,
-      email: cleanEmail,
+      email: options.email,
       amount: Math.round(options.amount * 100), // Paystack accepts kobo (₦1 = 100 kobo)
-      currency: options.currency || 'NGN',
-      reference: ref,
-      metadata: {
-        custom_fields: [
-          {
-            display_name: 'Payment Category',
-            variable_name: 'category',
-            value: options.metadata?.category || 'Towncrier Patron',
-          },
-        ],
-        ...options.metadata,
-      },
+      currency: 'NGN',
+      reference: options.reference,
+      ...(options.plan ? { plan: options.plan } : {}),
       onSuccess: (transaction: any) => {
-        options.onSuccess({
-          reference: transaction.reference || ref,
-          status: 'success',
-          ...transaction,
-        });
+        options.onSuccess({ ...transaction, reference: transaction.reference || options.reference, status: 'success' });
       },
-      onCancel: () => {
-        if (options.onCancel) {
-          options.onCancel();
-        }
-      },
+      onCancel: () => options.onCancel?.(),
     });
   } catch (err) {
     paymentUnavailable(options, err);

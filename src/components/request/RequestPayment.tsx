@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircleIcon, ArrowUpRightIcon, CheckIcon, Loader2Icon, LockIcon, XIcon } from 'lucide-react';
 import { REQUEST_MIN_FEE, feeCovers, requestFeePresets } from '../../data/requests';
-import { openPaystackModal } from '../../lib/paystack';
+import { userMessage } from '../../lib/api';
+import { pay as startPayment } from '../../lib/payments';
 
 type Phase = 'choose' | 'processing' | 'success' | 'error';
 
@@ -10,13 +11,14 @@ interface RequestPaymentProps {
   open: boolean;
   requestText: string;
   requestType: string;
+  why?: string;
   userEmail?: string;
   outcome?: 'success' | 'error';
   onClose: () => void;
   onPaid: (amount: number, reference: string) => void;
 }
 
-export function RequestPayment({ open, requestText, requestType, userEmail, outcome: _outcome, onClose, onPaid }: RequestPaymentProps) {
+export function RequestPayment({ open, requestText, requestType, why = '', userEmail, outcome: _outcome, onClose, onPaid }: RequestPaymentProps) {
   const [amount, setAmount] = useState<number>(REQUEST_MIN_FEE);
   const [custom, setCustom] = useState('');
   const [error, setError] = useState('');
@@ -42,30 +44,32 @@ export function RequestPayment({ open, requestText, requestType, userEmail, outc
     };
   }, [open, onClose]);
 
-  const pay = () => {
+  const pay = async () => {
     if (belowMin) {
       setError(`The minimum is ₦${REQUEST_MIN_FEE.toLocaleString()}.`);
       return;
     }
+    setError('');
     setPhase('processing');
-
-    openPaystackModal({
-      amount: value,
-      email: userEmail?.trim() || 'requester@towncrier.ng',
-      metadata: {
-        requestText,
-        requestType,
-        category: 'Story Research Fee',
-      },
-      onSuccess: (transaction) => {
-        const ref = transaction.reference;
-        setReceipt({ amount: value, ref });
-        setPhase('success');
-      },
-      onCancel: () => {
+    try {
+      const paid = await startPayment({
+        kind: 'story_request',
+        email: userEmail?.trim() || 'requester@towncrier.ng',
+        amount: value,
+        topic: requestText,
+        why,
+        category: requestType,
+      });
+      if (!paid) {
         setPhase('choose');
-      },
-    });
+        return;
+      }
+      setReceipt({ amount: paid.amount, ref: paid.reference });
+      setPhase('success');
+    } catch (e) {
+      setError(userMessage(e, 'Your payment could not be completed. You have not been charged.'));
+      setPhase('choose');
+    }
   };
 
   const finish = () => {
@@ -199,7 +203,7 @@ export function RequestPayment({ open, requestText, requestType, userEmail, outc
                     </div>
                     <div className="rounded-[20px] bg-canvas p-4">
                       <dt className="text-xs text-stone">Reference</dt>
-                      <dd className="mt-1 font-mono font-semibold">{receipt.ref}</dd>
+                      <dd className="mt-1 break-all font-mono text-sm font-semibold">{receipt.ref}</dd>
                     </div>
                   </dl>
                   <button type="button" onClick={finish} className="mt-8 w-full rounded-full bg-ink py-4 text-sm font-semibold text-canvas">

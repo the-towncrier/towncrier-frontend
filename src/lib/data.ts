@@ -114,36 +114,6 @@ export async function setSubscriptionFromLink(
 }
 
 // ---------------- STORY REQUESTS ----------------
-export async function addStoryRequest(req: {
-  topic: string;
-  why?: string;
-  category?: string;
-  email?: string;
-  votes?: number;
-  fee_amount?: number;
-  payment_ref?: string;
-}): Promise<{ success: boolean; data?: StoryRequestRecord; error?: string }> {
-  try {
-    const data = await apiRequest<StoryRequestRecord>('/api/story-requests/', {
-      method: 'POST',
-      body: json({
-        topic: req.topic.trim(),
-        why: req.why?.trim() || '',
-        category: req.category || 'General',
-        email: req.email?.trim() || '',
-        votes: req.votes ?? 1,
-        fee_amount: req.fee_amount ?? 0,
-        payment_ref: req.payment_ref || null,
-        status: 'Requested',
-      }),
-    });
-    return { success: true, data };
-  } catch (e) {
-    console.error('Story request save failed:', e);
-    return { success: false, error: errorMessage(e, 'Could not save your request.') };
-  }
-}
-
 export async function getStoryRequests(): Promise<StoryRequestRecord[]> {
   return apiRequest<StoryRequestRecord[]>('/api/story-requests/');
 }
@@ -159,32 +129,6 @@ export async function updateStoryStatus(id: string, status: StoryRequestRecord['
 }
 
 // ---------------- DONATIONS ----------------
-export async function addDonation(don: {
-  email?: string;
-  is_anonymous: boolean;
-  amount: number;
-  frequency: 'once' | 'monthly';
-  payment_ref?: string;
-}): Promise<{ success: boolean; data?: DonationRecord; error?: string }> {
-  try {
-    const data = await apiRequest<DonationRecord>('/api/donations/', {
-      method: 'POST',
-      body: json({
-        email: don.is_anonymous ? '' : don.email?.trim() || '',
-        is_anonymous: Boolean(don.is_anonymous),
-        amount: don.amount,
-        frequency: don.frequency,
-        status: 'completed',
-        payment_ref: don.payment_ref || null,
-      }),
-    });
-    return { success: true, data };
-  } catch (e) {
-    console.error('Donation save failed:', e);
-    return { success: false, error: errorMessage(e, 'Could not record your donation.') };
-  }
-}
-
 export async function getDonations(): Promise<DonationRecord[]> {
   return apiRequest<DonationRecord[]>('/api/donations/');
 }
@@ -615,6 +559,7 @@ async function patchUserProfile(userId: string, patch: { token_balance?: number;
   }
 }
 
+/** Admin only: the server refuses a balance change from anyone else. */
 export async function updateUserTokenBalanceInDb(userId: string, newBalance: number): Promise<boolean> {
   return patchUserProfile(userId, { token_balance: newBalance });
 }
@@ -625,9 +570,18 @@ export async function getUserTokenBalanceFromDb(userId: string): Promise<number 
   return profile.token_balance;
 }
 
-export async function saveUserTokenBalanceToDb(userId: string, balance: number): Promise<boolean> {
-  if (!userId) return false;
-  return patchUserProfile(userId, { token_balance: balance });
+/** Slugs of community stories the signed-in reader has already paid a token for. */
+export async function getUnlockedSlugs(): Promise<string[]> {
+  const { slugs } = await apiRequest<{ slugs: string[] }>('/api/stories/unlocks/');
+  return slugs;
+}
+
+/** Spends one token (once per story). Throws ApiError 402 when the reader is out of tokens. */
+export async function unlockStoryOnServer(slug: string): Promise<number | null> {
+  const { token_balance } = await apiRequest<{ token_balance: number | null }>(`/api/stories/${segment(slug)}/unlock/`, {
+    method: 'POST',
+  });
+  return token_balance;
 }
 
 // =============================================================

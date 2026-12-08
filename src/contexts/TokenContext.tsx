@@ -1,119 +1,81 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useState, useEffect, ReactNode } from 'react';
 import { CoinsIcon } from 'lucide-react';
-import { openPaystackModal } from '../lib/paystack';
+import { ApiError, userMessage } from '../lib/api';
+import { getPrices, pay, TokenPackPrice } from '../lib/payments';
 import { useAuth } from './AuthContext';
-import { getUserTokenBalanceFromDb, saveUserTokenBalanceToDb } from '../lib/data';
+import { getUnlockedSlugs, getUserTokenBalanceFromDb, unlockStoryOnServer } from '../lib/data';
 
-export interface TokenPack {
-  id: string;
-  tokens: number;
-  priceNgn: number;
-  label: string;
-  badge?: string;
-  popular?: boolean;
-}
-
-export const TOKEN_PACKS: TokenPack[] = [
-  { id: 'starter', tokens: 3, priceNgn: 3000, label: 'Starter Pack', badge: '₦1,000 / story' },
-  { id: 'storyteller', tokens: 5, priceNgn: 4500, label: 'Storyteller Pack', badge: '₦900 / story', popular: true },
-  { id: 'patron', tokens: 10, priceNgn: 8000, label: 'Archive Patron', badge: '₦800 / story' },
-];
+type UnlockResult = 'unlocked' | 'no_tokens' | 'failed';
 
 interface TokenContextType {
   tokens: number;
   isUnlimited: boolean;
-  useToken: () => boolean;
-  addTokens: (amount: number) => void;
+  /** False until sign-in has been restored and the unlock list loaded, so a paywall is not shown by mistake. */
+  ready: boolean;
+  /** Reload the balance from the server, e.g. after a story was written. */
+  refreshTokens: () => Promise<void>;
+  isUnlocked: (slug: string) => boolean;
+  /** Spends one token on the server (once per story). Opens the purchase modal when the reader has none. */
+  unlockStory: (slug: string) => Promise<UnlockResult>;
   openTokenModal: () => void;
   closeTokenModal: () => void;
   isTokenModalOpen: boolean;
 }
 
 const TokenContext = createContext<TokenContextType | null>(null);
-const TOKENS_STORAGE_KEY = 'towncrier_user_tokens';
-const DEFAULT_INITIAL_TOKENS = 2; // 2 Free tokens for every new visitor!
 
 export function TokenProvider({ children }: { children: ReactNode }) {
-  const { user, adminRole } = useAuth();
+  const { user, adminRole, loading: authLoading } = useAuth();
 
   const isUnlimited = adminRole !== null;
 
-  const getUserStorageKey = () => (user?.id ? `towncrier_tokens_${user.id}` : TOKENS_STORAGE_KEY);
-
-  const [tokens, setTokens] = useState<number>(() => {
-    try {
-      const key = user?.id ? `towncrier_tokens_${user.id}` : TOKENS_STORAGE_KEY;
-      const stored = localStorage.getItem(key) || localStorage.getItem(TOKENS_STORAGE_KEY);
-      if (stored !== null) {
-        return parseInt(stored, 10);
-      }
-      localStorage.setItem(key, DEFAULT_INITIAL_TOKENS.toString());
-      return DEFAULT_INITIAL_TOKENS;
-    } catch {
-      return DEFAULT_INITIAL_TOKENS;
-    }
-  });
-
+  // The server owns the balance and the unlocks; this only mirrors them.
+  const [tokens, setTokens] = useState<number>(0);
+  const [unlocked, setUnlocked] = useState<Set<string>>(new Set());
+  const [unlocksLoaded, setUnlocksLoaded] = useState(false);
   const [isTokenModalOpen, setIsTokenModalOpen] = useState(false);
 
-  // Sync token balance from the backend when user is authenticated (cross-device sync)
-  useEffect(() => {
+  const refreshTokens = useCallback(async () => {
     if (!user?.id) return;
-    let isCancelled = false;
-
-    async function syncTokens() {
-      try {
-        const dbBalance = await getUserTokenBalanceFromDb(user!.id);
-        if (!isCancelled && dbBalance !== null) {
-          setTokens(dbBalance);
-          localStorage.setItem(`towncrier_tokens_${user!.id}`, dbBalance.toString());
-        }
-      } catch (e) {
-        console.warn('Error fetching user tokens from DB:', e);
-      }
+    try {
+      const balance = await getUserTokenBalanceFromDb(user.id);
+      if (balance !== null) setTokens(balance);
+    } catch (e) {
+      console.warn('Error fetching user tokens from DB:', e);
     }
-
-    syncTokens();
-    return () => { isCancelled = true; };
   }, [user?.id]);
 
-  const addTokens = (amount: number) => {
-    if (isUnlimited) return;
-    setTokens((prev) => {
-      const updated = Math.max(0, prev + amount);
-      const key = getUserStorageKey();
-      try {
-        localStorage.setItem(key, updated.toString());
-        localStorage.setItem(TOKENS_STORAGE_KEY, updated.toString());
-      } catch {}
-      if (user?.id) {
-        saveUserTokenBalanceToDb(user.id, updated);
-      }
-      return updated;
-    });
-  };
+  useEffect(() => {
+    if (!user?.id) {
+      setTokens(0);
+      setUnlocked(new Set());
+      setUnlocksLoaded(true);
+      return;
+    }
+    setUnlocksLoaded(false);
+    refreshTokens();
+    getUnlockedSlugs()
+      .then((slugs) => setUnlocked(new Set(slugs)))
+      .catch((e) => console.warn('Error fetching unlocked stories:', e))
+      .finally(() => setUnlocksLoaded(true));
+  }, [user?.id, refreshTokens]);
 
-  const useToken = (): boolean => {
-    if (isUnlimited) {
-      return true;
-    }
-    if (tokens <= 0) {
-      setIsTokenModalOpen(true);
-      return false;
-    }
-    setTokens((prev) => {
-      const updated = Math.max(0, prev - 1);
-      const key = getUserStorageKey();
-      try {
-        localStorage.setItem(key, updated.toString());
-        localStorage.setItem(TOKENS_STORAGE_KEY, updated.toString());
-      } catch {}
-      if (user?.id) {
-        saveUserTokenBalanceToDb(user.id, updated);
+  const isUnlocked = (slug: string) => unlocked.has(slug);
+
+  const unlockStory = async (slug: string): Promise<UnlockResult> => {
+    try {
+      const balance = await unlockStoryOnServer(slug);
+      if (balance !== null) setTokens(balance);
+      setUnlocked((prev) => new Set(prev).add(slug));
+      return 'unlocked';
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 402) {
+        setIsTokenModalOpen(true);
+        return 'no_tokens';
       }
-      return updated;
-    });
-    return true;
+      console.error('Unlock failed:', e);
+      return 'failed';
+    }
   };
 
   const openTokenModal = () => {
@@ -129,15 +91,17 @@ export function TokenProvider({ children }: { children: ReactNode }) {
       value={{
         tokens: effectiveTokens,
         isUnlimited,
-        useToken,
-        addTokens,
+        ready: !authLoading && unlocksLoaded,
+        refreshTokens,
+        isUnlocked,
+        unlockStory,
         openTokenModal,
         closeTokenModal,
         isTokenModalOpen,
       }}
     >
       {children}
-      {isTokenModalOpen && !isUnlimited && <TokenPurchaseModal onClose={closeTokenModal} onPurchased={addTokens} />}
+      {isTokenModalOpen && !isUnlimited && <TokenPurchaseModal onClose={closeTokenModal} onPurchased={refreshTokens} />}
     </TokenContext.Provider>
   );
 }
@@ -148,46 +112,46 @@ export function useTokens() {
   return ctx;
 }
 
+const perStory = (pack: TokenPackPrice) => `₦${Math.round(pack.price / pack.tokens).toLocaleString()} / story`;
+
 // Paystack Purchase Modal Component (Clean White Popup with Towncrier Brand Styling)
-function TokenPurchaseModal({
-  onClose,
-  onPurchased,
-}: {
-  onClose: () => void;
-  onPurchased: (tokens: number) => void;
-}) {
+function TokenPurchaseModal({ onClose, onPurchased }: { onClose: () => void; onPurchased: () => Promise<void> }) {
   const { user, openAuthModal } = useAuth();
-  const [selectedPack, setSelectedPack] = useState<TokenPack>(TOKEN_PACKS[1]);
+  const [packs, setPacks] = useState<TokenPackPrice[]>([]);
+  const [selectedId, setSelectedId] = useState('storyteller');
   const [isPaying, setIsPaying] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleCheckout = () => {
+  useEffect(() => {
+    getPrices()
+      .then((prices) => setPacks(prices.token_packs))
+      .catch((e) => setError(userMessage(e, "We couldn't load the prices. Please try again.")));
+  }, []);
+
+  const selectedPack = packs.find((p) => p.id === selectedId) ?? packs[0];
+
+  const handleCheckout = async () => {
     if (!user) {
       onClose();
       openAuthModal('signin');
       return;
     }
+    if (!selectedPack) return;
     setIsPaying(true);
-    openPaystackModal({
-      email: user.email,
-      amount: selectedPack.priceNgn,
-      metadata: {
-        category: 'Story Token Purchase',
-        tokens: selectedPack.tokens,
-        userId: user.id,
-      },
-      onSuccess: () => {
-        setIsPaying(false);
+    setError('');
+    try {
+      const paid = await pay({ kind: 'tokens', pack: selectedPack.id });
+      if (paid) {
+        await onPurchased();
         setSuccess(true);
-        onPurchased(selectedPack.tokens);
-        setTimeout(() => {
-          onClose();
-        }, 1600);
-      },
-      onCancel: () => {
-        setIsPaying(false);
-      },
-    });
+        setTimeout(onClose, 1600);
+      }
+    } catch (e) {
+      setError(userMessage(e, 'Your payment could not be completed. You have not been charged.'));
+    } finally {
+      setIsPaying(false);
+    }
   };
 
   return (
@@ -206,7 +170,7 @@ function TokenPurchaseModal({
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 mb-4 border border-emerald-200">
               <CoinsIcon className="h-8 w-8" />
             </div>
-            <h3 className="font-tight text-2xl font-bold text-ink">+{selectedPack.tokens} Tokens Added!</h3>
+            <h3 className="font-tight text-2xl font-bold text-ink">+{selectedPack?.tokens} Tokens Added!</h3>
             <p className="mt-2 text-sm text-stone max-w-xs">Your story balance has been updated. Happy storytelling!</p>
           </div>
         ) : (
@@ -224,12 +188,12 @@ function TokenPurchaseModal({
             </div>
 
             <div className="mt-6 space-y-3">
-              {TOKEN_PACKS.map((pack) => {
-                const isSelected = selectedPack.id === pack.id;
+              {packs.map((pack) => {
+                const isSelected = selectedPack?.id === pack.id;
                 return (
                   <div
                     key={pack.id}
-                    onClick={() => setSelectedPack(pack)}
+                    onClick={() => setSelectedId(pack.id)}
                     className={`relative flex cursor-pointer items-center justify-between rounded-2xl border p-4 transition-all ${
                       isSelected
                         ? 'border-crier bg-crierlight/40 shadow-sm ring-1 ring-crier'
@@ -245,17 +209,17 @@ function TokenPurchaseModal({
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="font-tight font-bold text-ink text-sm sm:text-base">{pack.label}</span>
-                          {pack.popular && (
+                          {pack.id === 'storyteller' && (
                             <span className="rounded-full bg-crier px-2 py-0.5 text-[9px] font-bold text-white uppercase tracking-wider">
                               MOST POPULAR
                             </span>
                           )}
                         </div>
-                        <span className="text-xs text-stone">{pack.tokens} Story Tokens · {pack.badge}</span>
+                        <span className="text-xs text-stone">{pack.tokens} Story Tokens · {perStory(pack)}</span>
                       </div>
                     </div>
                     <div className="text-right">
-                      <span className="font-tight text-lg font-bold text-ink">₦{pack.priceNgn.toLocaleString()}</span>
+                      <span className="font-tight text-lg font-bold text-ink">₦{pack.price.toLocaleString()}</span>
                     </div>
                   </div>
                 );
@@ -288,16 +252,22 @@ function TokenPurchaseModal({
                   </span>
                 </div>
 
+                {error && (
+                  <p className="mt-3 text-xs text-emberdeep" role="alert">
+                    {error}
+                  </p>
+                )}
+
                 <button
                   onClick={handleCheckout}
-                  disabled={isPaying}
+                  disabled={isPaying || !selectedPack}
                   className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-crier py-3.5 text-sm font-semibold text-white shadow-md hover:bg-crierdeep transition-all active:scale-[0.99] disabled:opacity-50"
                 >
                   {isPaying ? (
                     'Opening Paystack…'
                   ) : (
                     <>
-                      <span>Pay ₦{selectedPack.priceNgn.toLocaleString()} via Paystack</span>
+                      <span>Pay ₦{selectedPack?.price.toLocaleString()} via Paystack</span>
                       <span>→</span>
                     </>
                   )}
