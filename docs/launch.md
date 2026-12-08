@@ -30,8 +30,13 @@ Plan: backend on Google Cloud Run in `europe-west3` (decision 0006 in `towncrier
   - [ ] `DB_CONN_MAX_AGE` (the admin dashboard is slow without it: every request opens a new database connection)
   - [ ] `BREVO_API_KEY`, `BREVO_SENDER_NAME`, `BREVO_SENDER_EMAIL`, `ANYMAIL_WEBHOOK_SECRET`, `EMAIL_DAILY_ALERT_THRESHOLD`
   - [ ] `GEMINI_API_KEY`, `GROQ_API_KEY`, `UNSPLASH_ACCESS_KEY`
-  - [ ] `PAYSTACK_SECRET_KEY` (live). The local `.env` uses other names (`PAYSTACK_LIVE_SECRET_KEY`, `PAYSTACK_TEST_SECRET_KEY`) that the app does not read; see known gaps.
+  - [ ] `PAYSTACK_LIVE_SECRET_KEY` (used because `ENVIRONMENT=production`; other environments use `PAYSTACK_TEST_SECRET_KEY`).
   - [ ] `SENTRY_DSN` (project `towncrier-server`)
+- [ ] Cloud Tasks (runs the end of a monthly donor's grace period; needs the monthly-donation work to be live):
+  - [ ] Create the queue in `europe-west3`, with a few retries and backoff, so a Paystack outage retries the task: `gcloud tasks queues create <queue> --location=europe-west3 --max-attempts=10 --min-backoff=60s`
+  - [ ] Create a service account for it. Give the Cloud Run runtime account `roles/cloudtasks.enqueuer` on the queue and `roles/iam.serviceAccountUser` on that service account.
+  - [ ] Set `CLOUD_TASKS_PROJECT`, `CLOUD_TASKS_QUEUE` and `CLOUD_TASKS_SERVICE_ACCOUNT` (and `CLOUD_TASKS_LOCATION` if not `europe-west3`). `API_URL` must be the public origin, because Cloud Tasks sends it as the token audience.
+  - [ ] Test it: fail a charge on a test subscription, check the task appears in the queue with a time 4 days ahead, then run it from the console and see the subscription become cancelled. Calling the endpoint with any other token must return 401.
 - [ ] Email queue: run `manage.py send_queued_emails` (without `--watch`) as a Cloud Run job every minute from Cloud Scheduler. Without it, newsletters never leave the queue.
 
 ## Frontend (Vercel)
@@ -56,8 +61,15 @@ Plan: backend on Google Cloud Run in `europe-west3` (decision 0006 in `towncrier
 ## Payments (Paystack)
 
 - [ ] Live keys in place (see above).
-- [ ] Paystack webhook pointed at the backend (built in Phase 3).
+- [ ] Paystack webhook (`/api/payments/paystack/webhook/`) set in the Paystack dashboard, once for test mode and once for live. Send a test event and check it is stored as `processed`.
+- [ ] A real test-mode token purchase: pay, check the balance rises once, replay the webhook and check it does not rise again.
+- [ ] A real test-mode monthly gift: check the plan appears in Paystack, the subscription turns `active`, and the cancel link in the thank-you email stops it.
+- [ ] A failed monthly charge (Paystack test card) starts the grace period; check the Cloud Task fires after 4 days and the subscription ends.
+- [ ] A monthly gift's second charge (renewal) after the first: a new `Payment` is linked to the subscription and the donor is not charged twice for one cycle.
+- [ ] In the admin screen, refund a payment and cancel a subscription; check a refund Paystack refuses shows its message and changes nothing.
 - [ ] One real low-value payment, then a refund, end to end.
+
+Phase 3 was clicked through in test mode on 2026-12-07 with hand-signed webhooks. The unchecked items above are what that run did not cover; details in `towncrier-backend/docs/port/status.md` under "Not verified".
 
 ## Monitoring (Sentry)
 

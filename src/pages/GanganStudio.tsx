@@ -7,7 +7,7 @@ import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { SEOHead } from '../components/SEOHead';
 import { Gangan } from '../components/mascot/Gangan';
-import { userMessage } from '../lib/api';
+import { ApiError, userMessage } from '../lib/api';
 import { generateStory, GenerationProgress } from '../services/storyGenerator';
 import { addCustomStory, saveCustomScript, updateStoryStatus, deleteCustomStory } from '../data/stories';
 import {
@@ -61,7 +61,7 @@ export function GanganStudio() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, openAuthModal } = useAuth();
-  const { tokens, isUnlimited, useToken, addTokens, openTokenModal } = useTokens();
+  const { tokens, isUnlimited, refreshTokens, isUnlocked, unlockStory, openTokenModal } = useTokens();
 
   // Prompt Form State - initial restore from localStorage draft if available
   const [topic, setTopic] = useState(() => {
@@ -227,7 +227,6 @@ export function GanganStudio() {
     });
     setGeneratedResult(null);
     setIsPublished(false);
-    let tokenDeducted = false;
 
     try {
       const result = await generateStory(
@@ -244,9 +243,8 @@ export function GanganStudio() {
         (p) => setProgress(p)
       );
 
-      // Successfully generated! Deduct 1 token (free for super admin)
-      useToken();
-      tokenDeducted = true;
+      // The server took the token when it wrote the story; pick up the new balance.
+      refreshTokens();
 
       // Save script locally for fast access
       saveCustomScript(result.script);
@@ -277,8 +275,8 @@ export function GanganStudio() {
       // The server emails the author when it saves a new studio story.
     } catch (e: any) {
       console.error('Generation error:', e);
-      if (tokenDeducted) {
-        addTokens(1); // refund token
+      if (e instanceof ApiError && e.status === 402) {
+        openTokenModal();
       }
       setTopicWarning({
         reason: e?.suggestions
@@ -337,29 +335,22 @@ export function GanganStudio() {
 
   const handleStoryCardClick = (storyRecord: UserStoryRecord) => {
     const isOwner = user && user.id === storyRecord.user_id;
-    const isUnlocked = typeof window !== 'undefined' && localStorage.getItem(`unlocked_${storyRecord.slug}`) === 'true';
-    if (!isOwner && !isUnlocked && storyRecord.status === 'published' && activeTab === 'community') {
+    if (!isOwner && !isUnlocked(storyRecord.slug) && storyRecord.status === 'published' && activeTab === 'community') {
       setPreviewStory(storyRecord);
       return;
     }
     navigate(`/story/${storyRecord.slug}?fromTab=${activeTab}`);
   };
 
-  const handleUnlockAndRead = (storyRecord: UserStoryRecord) => {
+  const handleUnlockAndRead = async (storyRecord: UserStoryRecord) => {
     if (!user) {
       setPreviewStory(null);
       openAuthModal('signin');
       return;
     }
-    const hasToken = useToken();
-    if (hasToken) {
-      try {
-        localStorage.setItem(`unlocked_${storyRecord.slug}`, 'true');
-      } catch {}
+    if ((await unlockStory(storyRecord.slug)) === 'unlocked') {
       setPreviewStory(null);
       navigate(`/story/${storyRecord.slug}?fromTab=${activeTab}`);
-    } else {
-      openTokenModal();
     }
   };
 

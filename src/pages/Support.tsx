@@ -5,8 +5,8 @@ import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { TowncrierMark } from '../components/brand/TowncrierLogo';
 import { donationTiers, fundingAllocation, productionFacts } from '../data/funding';
-import { addDonation } from '../lib/data';
-import { openPaystackModal } from '../lib/paystack';
+import { getPrices, pay } from '../lib/payments';
+import { userMessage } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { SEOHead } from '../components/SEOHead';
 
@@ -23,6 +23,13 @@ export function Support() {
   const [state, setState] = useState<State>('idle');
   const [error, setError] = useState('');
   const [showModal, setShowModal] = useState(false);
+  const [minDonation, setMinDonation] = useState(500);
+
+  useEffect(() => {
+    getPrices()
+      .then((prices) => setMinDonation(prices.min_donation))
+      .catch((e) => console.warn('Could not load prices:', e));
+  }, []);
 
   useEffect(() => {
     if (user?.email && !email) {
@@ -39,62 +46,34 @@ export function Support() {
 
   const value = custom ? Number(custom) : amount;
 
-  const give = () => {
-    if (!value || value < 500) {
-      setError('Minimum gift is ₦500.');
+  const give = async () => {
+    if (!value || value < minDonation) {
+      setError(`Minimum gift is ₦${minDonation.toLocaleString()}.`);
       return;
     }
-    if (!isAnonymous && email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) {
-      setError('Please enter a valid email address.');
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      setError('Please enter a valid email address. We send your receipt there.');
       return;
     }
     setError('');
     setState('processing');
-
-    const donorEmail = isAnonymous || !email.trim() ? 'anonymous@towncrier.ng' : email.trim();
-
-    openPaystackModal({
-      amount: value,
-      email: donorEmail,
-      metadata: {
+    try {
+      const paid = await pay({
+        kind: 'donation',
+        email: email.trim(),
+        amount: value,
         frequency: freq,
         is_anonymous: isAnonymous,
-        category: 'Towncrier Reader Donation',
-      },
-      onSuccess: async (transaction) => {
-        const paymentRef = transaction.reference;
-        try {
-          const saved = await addDonation({
-            email: isAnonymous ? '' : email.trim(),
-            is_anonymous: isAnonymous,
-            amount: value,
-            frequency: freq,
-            payment_ref: paymentRef,
-          });
-          if (!saved.success) {
-            setError(`Your payment went through, but we couldn't record it. Email inbox@thetowncrier.fyi with reference ${paymentRef} and we'll sort it out.`);
-          }
-
-          setDonationReceipt({
-            amount: value,
-            freq,
-            email: isAnonymous ? '' : email.trim(),
-            isAnonymous,
-            ref: paymentRef,
-          });
-
-          setState('idle');
-          setShowModal(true);
-        } catch (err) {
-          console.error('Failed to record donation:', err);
-          setState('idle');
-          setShowModal(true);
-        }
-      },
-      onCancel: () => {
-        setState('idle');
-      },
-    });
+      });
+      if (paid) {
+        setDonationReceipt({ amount: value, freq, email: email.trim(), isAnonymous, ref: paid.reference });
+        setShowModal(true);
+      }
+    } catch (e) {
+      setError(userMessage(e, 'Your gift could not be completed. You have not been charged.'));
+    } finally {
+      setState('idle');
+    }
   };
 
   return (
@@ -217,16 +196,13 @@ export function Support() {
                       <input
                         id="donor-email"
                         type="email"
-                        disabled={isAnonymous}
-                        value={isAnonymous ? '' : email}
+                        value={email}
                         onChange={(e) => {
                           setEmail(e.target.value);
                           setError('');
                         }}
-                        placeholder={isAnonymous ? 'Anonymous donor (email hidden)' : 'Your email address (for gift receipt)'}
-                        className={`w-full bg-transparent text-sm placeholder:text-stone/60 focus:outline-none ${
-                          isAnonymous ? 'cursor-not-allowed text-stone italic' : 'text-ink'
-                        }`}
+                        placeholder="Your email address (for your receipt)"
+                        className="w-full bg-transparent text-sm text-ink placeholder:text-stone/60 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -243,7 +219,7 @@ export function Support() {
                       className="h-4 w-4 rounded border-hair text-crier focus:ring-crier/20 accent-crier"
                     />
                     <span className="text-xs font-medium">
-                      Make this an anonymous donation (hide my name & email)
+                      Make this an anonymous donation (we never show my name)
                     </span>
                   </label>
                 </div>
@@ -277,7 +253,7 @@ export function Support() {
                   <div className="mt-3 rounded-xl bg-crierlight/40 border border-crier/20 p-2.5 text-[11px] text-crierdeep leading-relaxed">
                     <p className="font-semibold">Auto-Renewal Disclosure:</p>
                     <p>
-                      Monthly contributions automatically renew on the same calendar day each month. You can cancel at any time with one click or by emailing <a href="mailto:inbox@thetowncrier.fyi" className="underline font-medium">inbox@thetowncrier.fyi</a> with zero cancellation fees. Covered by our <a href="/refund-policy" className="underline font-medium">Refund Policy</a>.
+                      Monthly contributions automatically renew on the same calendar day each month. Every receipt has a one-click cancel link, or you can email <a href="mailto:inbox@thetowncrier.fyi" className="underline font-medium">inbox@thetowncrier.fyi</a> to cancel. No cancellation fees. Covered by our <a href="/refund-policy" className="underline font-medium">Refund Policy</a>.
                     </p>
                   </div>
                 )}
@@ -399,7 +375,7 @@ export function Support() {
                   </div>
                   <div className="flex justify-between items-center text-xs">
                     <span className="text-stone">Receipt Status</span>
-                    <span className="text-emerald-700 font-medium">Recorded successfully</span>
+                    <span className="text-emerald-700 font-medium">Confirmed</span>
                   </div>
                 </div>
 

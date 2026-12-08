@@ -59,7 +59,7 @@ export function TemplateStory({ story, plan }: TemplateStoryProps) {
   const location = useLocation();
   const sound = useSound();
   const { user, openAuthModal } = useAuth();
-  const { useToken, openTokenModal } = useTokens();
+  const { isUnlocked, unlockStory } = useTokens();
   const safeStory = React.useMemo(() => normalizeStory(story), [story]);
 
   const [communityStories, setCommunityStories] = useState<UserStoryRecord[]>([]);
@@ -189,29 +189,22 @@ export function TemplateStory({ story, plan }: TemplateStoryProps) {
 
   const handleCardClick = (storyRecord: UserStoryRecord) => {
     const isOwner = user && user.id === storyRecord.user_id;
-    const isUnlocked = typeof window !== 'undefined' && localStorage.getItem(`unlocked_${storyRecord.slug}`) === 'true';
-    if (!isOwner && !isUnlocked) {
+    if (!isOwner && !isUnlocked(storyRecord.slug)) {
       setPreviewStory(storyRecord);
       return;
     }
     navigate(`/story/${storyRecord.slug}?fromTab=community`);
   };
 
-  const handleUnlockAndRead = (storyRecord: UserStoryRecord) => {
+  const handleUnlockAndRead = async (storyRecord: UserStoryRecord) => {
     if (!user) {
       setPreviewStory(null);
       openAuthModal('signin');
       return;
     }
-    const hasToken = useToken();
-    if (hasToken) {
-      try {
-        localStorage.setItem(`unlocked_${storyRecord.slug}`, 'true');
-      } catch {}
+    if ((await unlockStory(storyRecord.slug)) === 'unlocked') {
       setPreviewStory(null);
       navigate(`/story/${storyRecord.slug}?fromTab=community`);
-    } else {
-      openTokenModal();
     }
   };
 

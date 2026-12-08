@@ -5,7 +5,7 @@
  */
 
 import { AiStory } from '../types/aiStory';
-import { apiRequest } from '../lib/api';
+import { ApiError, apiRequest } from '../lib/api';
 
 export interface GeminiStoryPayload {
   title: string;
@@ -93,6 +93,7 @@ export async function synthesizeStoryWithGemini(
       return data.story;
     }
   } catch (e) {
+    if (e instanceof ApiError && e.status === 402) throw e;
     console.error('Story synthesis failed:', e);
   }
 

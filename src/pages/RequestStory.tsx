@@ -10,7 +10,7 @@ import { ganganSiteLines } from '../data/ganganLines';
 import { RequestPayment } from '../components/request/RequestPayment';
 import { REQUEST_MIN_FEE, requestPrompts, requestTypes } from '../data/requests';
 import { StoryRequest } from '../types/story';
-import { addStoryRequest, getStoryRequests } from '../lib/data';
+import { getStoryRequests } from '../lib/data';
 import { useAuth } from '../contexts/AuthContext';
 import { SEOHead } from '../components/SEOHead';
 
@@ -110,27 +110,12 @@ export function RequestStory({ paymentOutcome = 'success' }: RequestStoryProps) 
 
   const closePayment = useCallback(() => setState('idle'), []);
 
-  const onPaid = async (amount: number, ref: string) => {
+  const onPaid = (amount: number, ref: string) => {
     const id = `u-${Date.now()}`;
     setQueue((q) => [...q, { id, text: text.trim(), votes: 1, status: 'Requested', type }]);
     setVoted((v) => new Set(v).add(id));
     setReceipt({ amount, ref });
     setState('sent');
-
-    const targetEmail = email.trim() || user?.email || '';
-
-    const saved = await addStoryRequest({
-      topic: text.trim(),
-      why: why.trim(),
-      category: type,
-      email: targetEmail,
-      votes: 1,
-      fee_amount: amount,
-      payment_ref: ref,
-    });
-    if (!saved.success) {
-      setError(`Your payment went through, but we couldn't save your request. Email inbox@thetowncrier.fyi with reference ${ref} and we'll sort it out.`);
-    }
   };
 
   const reset = () => {
@@ -186,6 +171,7 @@ export function RequestStory({ paymentOutcome = 'success' }: RequestStoryProps) 
             open={state === 'pay'}
             requestText={text.trim()}
             requestType={type}
+            why={why.trim()}
             userEmail={email.trim() || user?.email || ''}
             outcome={paymentOutcome}
             onClose={closePayment}

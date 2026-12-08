@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { apiRequest, userMessage } from '../lib/api';
+import { ApiError, apiRequest, userMessage } from '../lib/api';
 import { Navigate, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { motion } from 'framer-motion';
@@ -1174,22 +1174,17 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
     setIsProcessingBilling(true);
     try {
       const actionType = adminBillingModal.type === 'cancel_subscription' ? 'cancel_subscription' : 'refund';
-      let gatewayNotice = 'Recorded in archive ledger';
 
-      try {
-        const data = await apiRequest<{ message?: string }>('/api/payments/billing-actions/', {
-          method: 'POST',
-          body: JSON.stringify({
-            action: actionType,
-            reference: adminBillingModal.paymentRef || `TC-${adminBillingModal.id}`,
-            amount: adminBillingModal.amount,
-            note: billingReason || `Admin action: ${adminBillingModal.type}`,
-          }),
-        });
-        if (data?.message) gatewayNotice = data.message;
-      } catch {
-        // Proceed with local & database status update even if offline
-      }
+      // A failed refund or cancellation stops here: nothing is marked refunded and no receipt is sent.
+      await apiRequest('/api/payments/billing-actions/', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: actionType,
+          reference: adminBillingModal.paymentRef || `TC-${adminBillingModal.id}`,
+          amount: adminBillingModal.amount,
+          note: billingReason || `Admin action: ${adminBillingModal.type}`,
+        }),
+      });
 
       let nextTokenBalance: number | undefined = undefined;
       const deduct = Math.max(0, Number(adminBillingModal.tokensToDeduct || 0));
@@ -1255,11 +1250,14 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
       setTimeout(() => setCopyFeedback(null), 4000);
       setAdminBillingModal(null);
       setBillingReason('');
-      void gatewayNotice;
     } catch (err) {
       console.error('Billing action error:', err);
-      setCopyFeedback("We couldn't finish that billing change. Please try again.");
-      setTimeout(() => setCopyFeedback(null), 3000);
+      setCopyFeedback(
+        err instanceof ApiError && err.status === 502
+          ? 'Paystack did not accept that. Nothing was changed and no receipt was sent.'
+          : userMessage(err, "We couldn't finish that billing change. Please try again.")
+      );
+      setTimeout(() => setCopyFeedback(null), 5000);
     } finally {
       setIsProcessingBilling(false);
     }
