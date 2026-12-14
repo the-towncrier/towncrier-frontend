@@ -179,7 +179,7 @@ function renderStandardFooter(theme: 'light' | 'dark' = 'light', customReason?: 
   // The server fills this per reader with a signed link.
   const unsubUrl = '{{unsubscribe_url}}';
 
-  const rawReason = customReason || "You're getting this because you signed up for Towncrier stories. Visit website · Unsubscribe<br>Towncrier, 14 Broad Street, Lagos Island, Nigeria";
+  const rawReason = customReason || "You're getting this because you signed up for Towncrier stories. Visit website · Unsubscribe";
   const reasonText = rawReason
     .replace(/Email preferences|Preferences/gi, `<a href="${origin}" style="color: inherit; text-decoration: underline;">Visit website</a>`)
     .replace(/Unsubscribe/gi, `<a href="${unsubUrl}" style="color: inherit; text-decoration: underline;">Unsubscribe</a>`);
@@ -321,7 +321,7 @@ export function generateHistoryClassHtml(data: HistoryClassEmailData): string {
               </div>
 
               <!-- Footer -->
-              ${renderStandardFooter('light', "You're getting this because your school signed up for education updates. Email preferences · Unsubscribe<br>Towncrier, 14 Broad Street, Lagos Island, Nigeria", data.recipientEmail)}
+              ${renderStandardFooter('light', "You're getting this because your school signed up for education updates. Email preferences · Unsubscribe", data.recipientEmail)}
             </td>
           </tr>
         </table>
@@ -549,7 +549,7 @@ export function generateYouAskedWeDrummedItUpHtml(data: YouAskedWeDrummedItUpEma
                 </div>
 
                 <!-- Footer -->
-                ${renderStandardFooter('light', "You're getting this because you requested this story. Email preferences · Unsubscribe<br>Towncrier, 14 Broad Street, Lagos Island, Nigeria", data.recipientEmail)}
+                ${renderStandardFooter('light', "You're getting this because you requested this story. Email preferences · Unsubscribe", data.recipientEmail)}
               </div>
             </td>
           </tr>
@@ -651,7 +651,7 @@ export function generateAdminReplyHtml(data: AdminDirectReplyEmailData): string 
               </div>
 
               <!-- Footer -->
-              ${renderStandardFooter('light', "This is a reply to your message to Towncrier. Email preferences · Unsubscribe<br>Towncrier, 14 Broad Street, Lagos Island, Nigeria", data.recipientEmail)}
+              ${renderStandardFooter('light', "This is a reply to your message to Towncrier. Email preferences · Unsubscribe", data.recipientEmail)}
             </td>
           </tr>
         </table>
@@ -791,7 +791,7 @@ export function generateStoryInTheDrumHtml(data: StoryInTheDrumEmailData): strin
               </table>
 
               <!-- Footer -->
-              ${renderStandardFooter('light', "You're getting this because you requested a story on Towncrier. Email preferences · Unsubscribe<br>Towncrier, 14 Broad Street, Lagos Island, Nigeria", data.recipientEmail)}
+              ${renderStandardFooter('light', "You're getting this because you requested a story on Towncrier. Email preferences · Unsubscribe", data.recipientEmail)}
             </td>
           </tr>
         </table>

@@ -100,8 +100,8 @@ export function RequestStory({ paymentOutcome = 'success' }: RequestStoryProps) 
       setError('Give us a little more: at least a sentence.');
       return;
     }
-    if (email && !/^\S+@\S+\.\S+$/.test(email)) {
-      setError('That email doesn’t look right.');
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      setError('Please enter a valid email address. We send your receipt there.');
       return;
     }
     setError('');
@@ -121,7 +121,7 @@ export function RequestStory({ paymentOutcome = 'success' }: RequestStoryProps) 
   const reset = () => {
     setText('');
     setWhy('');
-    setEmail('');
+    setEmail(user?.email || '');
     setReceipt(null);
     setState('idle');
   };
@@ -172,7 +172,7 @@ export function RequestStory({ paymentOutcome = 'success' }: RequestStoryProps) 
             requestText={text.trim()}
             requestType={type}
             why={why.trim()}
-            userEmail={email.trim() || user?.email || ''}
+            userEmail={email.trim()}
             outcome={paymentOutcome}
             onClose={closePayment}
             onPaid={onPaid} />
@@ -248,8 +248,8 @@ export function RequestStory({ paymentOutcome = 'success' }: RequestStoryProps) 
                     <input id="req-why" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="My grandma was there…" className="mt-3 w-full rounded-full bg-canvas px-5 py-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-crier" />
                   </div>
                   <div>
-                    <label htmlFor="req-email" className="font-mono text-[11px] uppercase tracking-widest text-stone">Email me when it drops (optional)</label>
-                    <input id="req-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" className="mt-3 w-full rounded-full bg-canvas px-5 py-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-crier" />
+                    <label htmlFor="req-email" className="font-mono text-[11px] uppercase tracking-widest text-stone">Your email (for your receipt, and when it drops)</label>
+                    <input id="req-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" className="mt-3 w-full rounded-full bg-canvas px-5 py-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-crier" />
                   </div>
                   <div className="mt-auto flex flex-col gap-3 pt-2">
                     <button type="submit" disabled={state === 'sending'} className="inline-flex items-center justify-between gap-3 whitespace-nowrap rounded-full bg-ink py-2 pl-6 pr-2 text-sm font-semibold text-canvas transition-transform duration-150 active:scale-[0.99]">

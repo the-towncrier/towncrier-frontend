@@ -53,7 +53,7 @@ function renderStandardFooter(theme: 'light' | 'dark' = 'light', customReason?: 
   // The server fills this per reader with a signed link.
   const unsubUrl = '{{unsubscribe_url}}';
 
-  const rawReason = customReason || "You're getting this because you signed up for Towncrier stories. Visit website · Unsubscribe<br>Towncrier, 14 Broad Street, Lagos Island, Nigeria";
+  const rawReason = customReason || "You're getting this because you signed up for Towncrier stories. Visit website · Unsubscribe";
   const reasonText = rawReason
     .replace(/Email preferences|Preferences/gi, `<a href="${origin}" style="color: inherit; text-decoration: underline;">Visit website</a>`)
     .replace(/Unsubscribe/gi, `<a href="${unsubUrl}" style="color: inherit; text-decoration: underline;">Unsubscribe</a>`);
@@ -440,7 +440,7 @@ export function generateAiStudioStoryReadyHtml(data: AiStudioStoryReadyEmailData
                 </table>
 
                 <!-- Footer -->
-                ${renderStandardFooter('light', "You're getting this because you created a story in AI Studio. Email preferences · Unsubscribe<br>Towncrier, 14 Broad Street, Lagos Island, Nigeria", data.recipientEmail)}
+                ${renderStandardFooter('light', "You're getting this because you created a story in AI Studio. Email preferences · Unsubscribe", data.recipientEmail)}
               </div>
             </td>
           </tr>
