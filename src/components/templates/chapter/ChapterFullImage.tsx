@@ -7,7 +7,7 @@ export function ChapterFullImage({ story }: TemplateProps) {
   const ch = story.chapters[i];
   return (
     <section className="relative flex min-h-[520px] w-full items-end overflow-hidden bg-ink text-white">
-      <img src={story.gallery[2]} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      <img src={(story.gallery[2] ?? story.image)} alt="" className="absolute inset-0 h-full w-full object-cover" />
       <div className="absolute inset-x-0 bottom-0 h-2/3 bg-ink/70" />
       <div className="relative px-6 pb-12 md:px-14">
         <p className="font-mono text-xs text-criersoft">Chapter {i + 1}</p>

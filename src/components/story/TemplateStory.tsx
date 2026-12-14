@@ -4,8 +4,7 @@ import { Sparkles, ArrowUpRight, Heart, X, Globe } from 'lucide-react';
 import { motion, useScroll, useSpring, AnimatePresence } from 'framer-motion';
 import { AiStory, SectionId, TemplateEntry } from '../../types/aiStory';
 import { templateSections } from '../templates';
-import { assembleSectionPlan, AssembledSectionPlan, classifyStoryArchetype } from '../../services/sectionAssembler';
-import { pickNextTemplateFromPool } from '../../services/templateRotator';
+import { fallbackSequence, hasGenuineJourney as storyHasJourney, pickTemplate, StoryPlan } from '../../utils/storyLayout';
 import { NarrationProvider } from '../../contexts/NarrationContext';
 import { useSound } from '../../contexts/SoundContext';
 import { SoundToggle } from '../brand/SoundToggle';
@@ -15,6 +14,7 @@ import { Gangan } from '../mascot/Gangan';
 import { GanganGuide } from '../mascot/GanganGuide';
 import { SiteFooter } from '../SiteFooter';
 import { AnimatedSectionWrapper } from './AnimatedSectionWrapper';
+import { PhotoCredits } from './PhotoCredits';
 import { normalizeStory } from '../../utils/normalizeStory';
 import { useSmoothScroll } from '../../hooks/useSmoothScroll';
 import { useAuth } from '../../contexts/AuthContext';
@@ -23,7 +23,7 @@ import { getUserStoriesFromDb, UserStoryRecord } from '../../lib/data';
 
 interface TemplateStoryProps {
   story: AiStory;
-  plan?: AssembledSectionPlan;
+  plan?: StoryPlan;
 }
 
 interface LoadedSection {
@@ -65,22 +65,11 @@ export function TemplateStory({ story, plan }: TemplateStoryProps) {
   const [communityStories, setCommunityStories] = useState<UserStoryRecord[]>([]);
   const [previewStory, setPreviewStory] = useState<UserStoryRecord | null>(null);
 
-  const hasGenuineJourney = Boolean(
-    story.places &&
-    story.places.length >= 2 &&
-    story.places[0]?.name &&
-    story.places[1]?.name &&
-    story.places[0].name.toLowerCase().trim() !== story.places[1].name.toLowerCase().trim()
+  const hasGenuineJourney = storyHasJourney(story);
+  const activePlan = React.useMemo<StoryPlan>(
+    () => (plan?.sequence?.length ? plan : { sequence: fallbackSequence(story) }),
+    [plan, story]
   );
-
-  const [activePlan] = useState<AssembledSectionPlan>(() => {
-    if (plan) return plan;
-    const archetype = classifyStoryArchetype(story.title, story.summary);
-    return assembleSectionPlan(archetype, story.title, {
-      hasJourney: hasGenuineJourney,
-      hasTransformation: Boolean(story.compare),
-    });
-  });
 
   const [loadedSections, setLoadedSections] = useState<LoadedSection[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -152,31 +141,27 @@ export function TemplateStory({ story, plan }: TemplateStoryProps) {
 
     async function loadAllSections() {
       setIsLoading(true);
-      const results: LoadedSection[] = [];
-
-      for (const sectionId of activePlan.sequence) {
-        const sectionMeta = templateSections.find((s) => s.id === sectionId);
-        if (!sectionMeta) continue;
-
-        try {
-          const templates = await sectionMeta.load();
-          const targetTemplateId = activePlan.templateChoice[sectionId];
-
-          const matched = pickNextTemplateFromPool(sectionId, templates, {
-            hasJourney: hasGenuineJourney,
-            preferredId: sectionId === 'media' ? 'video-poster' : (plan ? targetTemplateId : undefined),
-          });
-
-          if (matched && isMounted) {
-            results.push({ sectionId, entry: matched });
+      // Load every section's templates at once instead of one after another.
+      const loaded = await Promise.all(
+        activePlan.sequence.map(async (sectionId): Promise<LoadedSection | null> => {
+          const sectionMeta = templateSections.find((s) => s.id === sectionId);
+          if (!sectionMeta) return null;
+          try {
+            const entry = pickTemplate(sectionId, await sectionMeta.load(), storySlug, {
+              hasJourney: hasGenuineJourney,
+              hasGuess: Boolean(story.guess),
+              preferredId: sectionId === 'media' ? 'video-poster' : activePlan.templateChoice?.[sectionId],
+            });
+            return entry ? { sectionId, entry } : null;
+          } catch (e) {
+            console.warn(`Failed to load template section: ${sectionId}`, e);
+            return null;
           }
-        } catch (e) {
-          console.warn(`Failed to load template section: ${sectionId}`, e);
-        }
-      }
+        })
+      );
 
       if (isMounted) {
-        setLoadedSections(results);
+        setLoadedSections(loaded.filter((section): section is LoadedSection => section !== null));
         setIsLoading(false);
       }
     }
@@ -251,6 +236,8 @@ export function TemplateStory({ story, plan }: TemplateStoryProps) {
             );
           })}
         </div>
+
+        <PhotoCredits story={story} />
 
         {/* Floating Sound Toggle Pill at Bottom-Right */}
         <div className="fixed bottom-3 right-3 z-50 sm:bottom-6 sm:right-6">

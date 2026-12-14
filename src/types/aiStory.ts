@@ -26,9 +26,19 @@ export interface AiStoryPerson {
   image?: string;
 }
 
+/** Who made a photo and under which licence. Every photo AI Studio finds carries one. */
+export interface AiStoryPhotoCredit {
+  creator: string;
+  license: string;
+  licenseUrl: string;
+  source: string;
+  sourceUrl: string;
+}
+
 export interface AiStoryPhoto {
   src: string;
   caption: string;
+  credit?: AiStoryPhotoCredit;
 }
 
 export interface AiStoryPlace {
@@ -100,6 +110,8 @@ export interface AiStory {
   guess: {question: string;answer: number;min: number;max: number;unit: string;note: string;};
   words: {word: string;hint: string;}[];
   sources: string[];
+  /** Every photo used in the story, with its credit; shown at the end of the story. */
+  credits?: (AiStoryPhotoCredit & {src: string;caption: string;})[];
   related: {title: string;kicker: string;image: string;}[];
   videoUrl?: string;
   requesterEmail?: string;

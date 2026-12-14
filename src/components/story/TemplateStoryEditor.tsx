@@ -24,8 +24,10 @@ import {
   Music,
 } from 'lucide-react';
 import { AiStory, AiStoryPerson, AiStoryPhoto, SectionId, TemplateEntry } from '../../types/aiStory';
-import { AssembledSectionPlan, createAssembledAiStory, assembleSectionPlan, classifyStoryArchetype } from '../../services/sectionAssembler';
-import { generateAiStoryImage, isRateLimitedOrInvalidImage, fetchDynamicVariationsForTopic } from '../../services/imageSearchService';
+import { fallbackSequence, hasGenuineJourney, pickTemplate, StoryPlan } from '../../utils/storyLayout';
+import { startStoryJob, waitForStoryJob } from '../../lib/storyJobs';
+import { getLiveStoryAndScript } from '../../lib/data';
+import { userMessage } from '../../lib/api';
 import { normalizeStory } from '../../utils/normalizeStory';
 import { AnimatedSectionWrapper } from './AnimatedSectionWrapper';
 import { templateSections } from '../templates';
@@ -36,301 +38,10 @@ import { SoundToggle } from '../brand/SoundToggle';
 import { useSound } from '../../contexts/SoundContext';
 import { ALL_SOUNDSCAPES, SoundscapeId } from '../../utils/soundscapes';
 
-/**
- * Resolves or generates an authentic, topic-specific documentary image for the story being worked on.
- * Uses the story's own photo pool first; if more slots are needed, dynamically generates
- * photorealistic FLUX.1 documentary photographs specifically matching the topic, era, and section context!
- */
-function getStorySpecificImage(
-  current: AiStory,
-  sectionType: string,
-  slotIndex = 0,
-  used: Set<string>
-): string {
-  // 1. Check existing unassigned images in the story's own photo pool
-  const storyPool = [
-    ...(current.photos || []).map((p) => p.src),
-    ...(current.gallery || []),
-  ].filter((src) => src && !isRateLimitedOrInvalidImage(src) && !used.has(src));
-
-  if (storyPool.length > 0) {
-    const selected = storyPool[0];
-    used.add(selected);
-    return selected;
-  }
-
-  // 2. Dynamically generate an authentic AI documentary image specifically tailored to this story topic and section!
-  const topic = current.title || current.prompt || 'Historical Archive';
-  const year = current.year || '1970';
-  const generated = generateAiStoryImage(topic, sectionType, slotIndex, year);
-  used.add(generated.url);
-  return generated.url;
-}
-
-function synthesizeSectionData(sectionId: SectionId, current: AiStory): AiStory {
-  const updated = { ...current };
-  const topic = current.title || 'Historical Archive';
-  const year = current.year || '1960';
-
-  const usedImages = new Set<string>();
-  if (updated.image) usedImages.add(updated.image);
-  (updated.photos || []).forEach((p) => p.src && usedImages.add(p.src));
-  (updated.gallery || []).forEach((g) => g && usedImages.add(g));
-
-  switch (sectionId) {
-    case 'chapter': {
-      const existingChapters = Array.isArray(updated.chapters) ? [...updated.chapters] : [];
-      const chapterNum = existingChapters.length + 1;
-      const chapterImg = getStorySpecificImage(current, 'chapter', existingChapters.length, usedImages);
-      existingChapters.push({
-        title: `Act 0${chapterNum}: The Legacy of ${topic}`,
-        body: `Archival chronicles document how the pivotal turning point of ${topic} reshaped the landscape. Eye-witness accounts and historical literature testify to the profound momentum that followed.`,
-        image: chapterImg,
-      });
-      updated.chapters = existingChapters;
-      if (!updated.photos) updated.photos = [];
-      updated.photos.push({ src: chapterImg, caption: `${topic} Chapter ${chapterNum} Archival Record` });
-      break;
-    }
-    case 'image': {
-      const distinctImg = getStorySpecificImage(current, 'image', 0, usedImages);
-      if (!updated.photos) updated.photos = [];
-      updated.photos.push({
-        src: distinctImg,
-        caption: `Archival plate: ${topic}, circa ${year}.`,
-      });
-      break;
-    }
-    case 'prose':
-      if (!updated.body || updated.body.length < 2) {
-        updated.body = [
-          updated.hook || `The documented story of ${topic}.`,
-          updated.summary || `Historical records reveal the enduring impact of ${topic}.`,
-          `As historical analysis shows, the ripple effects of ${topic} transformed social, cultural, and political institutions across the era.`,
-        ];
-      }
-      break;
-    case 'intro':
-      if (!updated.takeaways || updated.takeaways.length === 0) {
-        updated.takeaways = [
-          updated.hook || `The core genesis of ${topic}.`,
-          `Preserved documentation from the ${year}s.`,
-          'Indelible heritage studied across generations.',
-        ];
-      }
-      break;
-    case 'quote':
-      if (!updated.quote || !updated.quote.text) {
-        updated.quote = {
-          text: `“A people without the knowledge of their past history, origin and culture is like a tree without roots.”`,
-          by: `${topic} Record`,
-          note: `Documented archival transcription, ${year}.`,
-        };
-      }
-      break;
-    case 'stats':
-      if (!updated.stats || updated.stats.length === 0) {
-        updated.stats = [
-          { value: year, label: 'epoch recorded' },
-          { value: '100%', label: 'historical fidelity' },
-          { value: '3', label: 'chapters documented' },
-        ];
-      }
-      break;
-    case 'facts':
-      if (!updated.facts || updated.facts.length === 0) {
-        updated.facts = [
-          {
-            hook: `The original documents of ${topic} shocked observers.`,
-            reveal: 'Public gatherings exceeded all official intelligence estimates before dawn.',
-          },
-          {
-            hook: 'A lasting precedent.',
-            reveal: 'The civic methods established here became a blueprint studied across West Africa.',
-          },
-        ];
-      }
-      break;
-    case 'compare': {
-      const thenImg = updated.image || getStorySpecificImage(current, 'compare', 0, usedImages);
-      usedImages.add(thenImg);
-      const distinctPhoto = getStorySpecificImage(current, 'compare', 1, usedImages);
-
-      if (!updated.compare) {
-        updated.compare = {
-          subject: topic,
-          then: { image: thenImg, year: year, caption: 'Historical perspective' },
-          now: {
-            image: distinctPhoto,
-            year: 'Today',
-            caption: 'Modern legacy and living memory',
-          },
-        };
-      } else if (updated.compare.then.image === updated.compare.now.image) {
-        updated.compare.now.image = distinctPhoto;
-      }
-      break;
-    }
-    case 'game':
-      if (!updated.quiz || updated.quiz.length === 0) {
-        updated.quiz = [
-          {
-            q: `What epoch is primarily associated with ${topic}?`,
-            options: [year, '1890', '1945', '2010'],
-            answer: 0,
-            why: `Documented around ${year} in historical records.`,
-          },
-        ];
-      }
-      break;
-    case 'media':
-      if (!updated.media || !updated.media.title) {
-        updated.media = {
-          title: `${topic} Oral Dispatch`,
-          length: '1:45',
-          seconds: 105,
-          note: 'Read aloud by your device',
-          transcript: updated.body,
-          layers: ['Wind', 'Drums', 'Crowd', 'Voices'],
-        };
-      }
-      break;
-    case 'timeline':
-      if (!updated.timeline || updated.timeline.length === 0) {
-        updated.timeline = [
-          { year: year, title: 'The Awakening', body: `Early events surrounding ${topic} begin taking shape.` },
-          { year: `${parseInt(year, 10) + 1 || 'Flashpoint'}`, title: 'The Flashpoint', body: 'The moment that defined public consciousness.' },
-          { year: 'Legacy', title: 'Permanent Record', body: 'Historical documentation preserved for future generations.' },
-        ];
-      }
-      break;
-    case 'people':
-      if (!updated.people || updated.people.length === 0) {
-        const p1Img = updated.image || getStorySpecificImage(current, 'people', 0, usedImages);
-        const p2Img = getStorySpecificImage(current, 'people', 1, usedImages);
-        updated.people = [
-          { name: topic, role: 'Primary Figure', line: 'Central to the recorded events of the era.', image: p1Img },
-          { name: 'Community Witness', role: 'Archival Chronicler', line: 'Documented oral accounts across generations.', image: p2Img },
-        ];
-      }
-      break;
-    case 'gallery': {
-      const defaultCaptions = [
-        'Archival documentation',
-        'Key milestone',
-        'Historic assembly',
-        'Enduring legacy',
-      ];
-
-      const safePhotos: AiStoryPhoto[] = [];
-      for (let i = 0; i < 4; i++) {
-        const photoImg = getStorySpecificImage(current, 'gallery', i, usedImages);
-        safePhotos.push({ src: photoImg, caption: `${topic} ${defaultCaptions[i] || 'Photograph'}` });
-      }
-      updated.photos = safePhotos;
-      updated.gallery = safePhotos.map((p) => p.src);
-      break;
-    }
-    case 'glossary':
-      if (!updated.terms || updated.terms.length === 0) {
-        updated.terms = [
-          { term: 'Living Archive', meaning: 'Oral records and documentary artifacts passed across generations.' },
-          { term: 'Historical Epoch', meaning: 'A distinctive period in history marked by notable events or particular characteristics.' },
-        ];
-      }
-      break;
-    case 'legacy':
-      if (!updated.legacy || updated.legacy.length === 0) {
-        updated.legacy = [
-          { title: 'The Ripple Effect', body: `The events of ${topic} set into motion enduring historical and cultural shifts.` },
-          { title: 'Enduring Impact', body: updated.summary || 'Preserved in archives, memory, and heritage.' },
-        ];
-      }
-      break;
-    default:
-      break;
-  }
-  return updated;
-}
-
-function ensureDistinctMultiImages(sectionId: SectionId, current: AiStory): AiStory {
-  const updated = { ...current };
-  const used = new Set<string>();
-  if (updated.image) used.add(updated.image);
-
-  if (sectionId === 'gallery') {
-    const defaultCaptions = [
-      'Archival documentation',
-      'Key milestone',
-      'Historic assembly',
-      'Enduring legacy',
-      'Cultural heritage',
-      'Documentary detail',
-    ];
-
-    const currentPhotos = (updated.photos && updated.photos.length > 0) ? updated.photos : [];
-    const targetCount = Math.max(6, currentPhotos.length);
-    const newPhotos: AiStoryPhoto[] = [];
-
-    for (let i = 0; i < targetCount; i++) {
-      const existing = currentPhotos[i];
-      let src = existing?.src;
-      if (!src || used.has(src)) {
-        src = getStorySpecificImage(current, 'gallery', i, used);
-      } else {
-        used.add(src);
-      }
-      newPhotos.push({
-        src,
-        caption: existing?.caption || defaultCaptions[i % defaultCaptions.length],
-      });
-    }
-
-    updated.photos = newPhotos;
-    updated.gallery = newPhotos.map((p) => p.src);
-  } else if (sectionId === 'compare') {
-    const thenImg = updated.compare?.then?.image || updated.image || getStorySpecificImage(current, 'compare', 0, used);
-    used.add(thenImg);
-    let nowImg = updated.compare?.now?.image;
-    if (!nowImg || used.has(nowImg) || nowImg === thenImg) {
-      nowImg = getStorySpecificImage(current, 'compare', 1, used);
-    } else {
-      used.add(nowImg);
-    }
-    updated.compare = {
-      subject: updated.compare?.subject || updated.title || 'Historical Subject',
-      then: { image: thenImg, year: updated.compare?.then?.year || updated.year || '1960', caption: 'Archival perspective' },
-      now: { image: nowImg, year: updated.compare?.now?.year || 'Today', caption: 'Modern legacy' },
-    };
-  } else if (sectionId === 'people' && updated.people) {
-    updated.people = updated.people.map((p, idx) => {
-      let img = p.image;
-      if (!img || used.has(img)) {
-        img = getStorySpecificImage(current, 'people', idx, used);
-      } else {
-        used.add(img);
-      }
-      return { ...p, image: img };
-    });
-  } else if (sectionId === 'chapter' && updated.chapters) {
-    updated.chapters = updated.chapters.map((c, idx) => {
-      let img = c.image;
-      if (!img || used.has(img)) {
-        img = getStorySpecificImage(current, 'chapter', idx, used);
-      } else {
-        used.add(img);
-      }
-      return { ...c, image: img };
-    });
-  }
-
-  return updated;
-}
-
 interface TemplateStoryEditorProps {
   story: Story;
   initialAiStory: AiStory;
-  initialPlan: AssembledSectionPlan;
+  initialPlan: StoryPlan;
   requesterEmail?: string;
   requesterName?: string;
   requestId?: string;
@@ -345,7 +56,7 @@ export interface StoryVersion {
   timestamp: string;
   label: string;
   aiStory: AiStory;
-  plan: AssembledSectionPlan;
+  plan: StoryPlan;
 }
 
 interface LoadedTemplateMap {
@@ -365,287 +76,29 @@ export function TemplateStoryEditor({
 }: TemplateStoryEditorProps) {
   const navigate = useNavigate();
 
-  const safeNormalizePlan = (rawPlan: any): AssembledSectionPlan => {
-    const titleStr = story?.title || initialAiStory?.title || '';
-    const summaryStr = (story as any)?.summary || initialAiStory?.summary || '';
-    const archetype = rawPlan?.archetype || classifyStoryArchetype(titleStr, summaryStr);
-
-    const isExplicitExpedition = /(expedition|pilgrimage|migration|caravan|trek|route from|journey to|traveled from|travelled from|across the sahara|voyage)/i.test(
-      titleStr
-    );
-    const hasJourney = Boolean(
-      isExplicitExpedition &&
-      (story as any)?.places &&
-      (story as any).places.length >= 2
-    );
-
-    // Strictly follow AI studio dynamic section logic
-    const dynamicPlan = assembleSectionPlan(archetype, titleStr, {
-      hasJourney,
-      hasTransformation: Boolean((story as any)?.compare || (rawPlan as any)?.hasTransformation),
-      hasRichPeople: Boolean((initialAiStory as any)?.people && (initialAiStory as any).people.length >= 2),
-      hasRichTimeline: Boolean((initialAiStory as any)?.timeline && (initialAiStory as any).timeline.length >= 3),
-      hasRichStats: Boolean((initialAiStory as any)?.stats && (initialAiStory as any).stats.length >= 2),
-      hasQuote: Boolean((initialAiStory as any)?.quote?.text),
-      hasFacts: Boolean((initialAiStory as any)?.facts && (initialAiStory as any).facts.length >= 2),
-      hasQuiz: Boolean((initialAiStory as any)?.quiz && (initialAiStory as any).quiz.length >= 1),
-    });
-
-    const sequence = Array.isArray(rawPlan?.sequence) && rawPlan.sequence.length > 0
-      ? rawPlan.sequence
-      : dynamicPlan.sequence;
-
-    const rawChoice = rawPlan?.templateChoice && typeof rawPlan.templateChoice === 'object'
-      ? rawPlan.templateChoice
-      : {};
-
-    const templateChoice: Record<string, string> = {
-      ...dynamicPlan.templateChoice,
-      ...rawChoice,
-      media: rawChoice.media && rawChoice.media !== 'waveform' ? rawChoice.media : 'video-poster',
-    };
-
-    if (!isExplicitExpedition && (templateChoice.game === 'place-match' || templateChoice.game === 'map-pin')) {
-      templateChoice.game = 'quiz';
-    }
-
-    const filteredSequence = isExplicitExpedition ? sequence : sequence.filter((s: SectionId) => s !== 'map');
-
-    return {
-      archetype,
-      accent: rawPlan?.accent || dynamicPlan.accent || 'crier',
-      sequence: filteredSequence,
-      templateChoice: templateChoice as any,
-    };
-  };
+  // The editor shows what the server saved and invents nothing; old plans without a sequence get the reader's one.
+  const safeNormalizePlan = (rawPlan: any, forStory: AiStory = initialAiStory): StoryPlan => ({
+    ...(rawPlan || {}),
+    sequence: Array.isArray(rawPlan?.sequence) && rawPlan.sequence.length ? rawPlan.sequence : fallbackSequence(forStory),
+    templateChoice: rawPlan?.templateChoice && typeof rawPlan.templateChoice === 'object' ? rawPlan.templateChoice : {},
+  });
 
   const safeNormalizeAiStory = (raw: any): AiStory => {
-    const yearStr = String(raw?.year || story?.year || '1960');
-    const titleStr = raw?.title || story?.title || 'Historical Archive Story';
-    const rawImgCandidate = !isRateLimitedOrInvalidImage(raw?.image)
-      ? raw?.image
-      : !isRateLimitedOrInvalidImage(story?.image)
-      ? story?.image
-      : '';
-    const fallbackImg = rawImgCandidate || generateAiStoryImage(titleStr, 'hero', 0, yearStr).url;
-    const hookStr = raw?.hook || story?.hook || `The documented story of ${titleStr}.`;
-    const summaryStr = raw?.summary || story?.summary || `Archival records show the enduring impact of ${titleStr}.`;
-
-    const rawPhotosList = Array.isArray(raw?.photos) && raw.photos.length > 0
-      ? raw.photos.map((p: any, idx: number) => {
-          if (typeof p === 'string') {
-            const cleanSrc = !isRateLimitedOrInvalidImage(p) ? p : generateAiStoryImage(titleStr, 'gallery', idx, yearStr).url;
-            return { src: cleanSrc, caption: '' };
-          }
-          if (p && typeof p === 'object' && p.src) {
-            const cleanSrc = !isRateLimitedOrInvalidImage(p.src) ? p.src : generateAiStoryImage(titleStr, 'gallery', idx, yearStr).url;
-            return { src: cleanSrc, caption: p.caption || '' };
-          }
-          return { src: fallbackImg, caption: '' };
-        })
-      : [];
-
-    const rawGalleryList = Array.isArray(raw?.gallery) && raw.gallery.length > 0
-      ? raw.gallery.filter((g: any) => typeof g === 'string' && g.trim() && !isRateLimitedOrInvalidImage(g))
-      : [];
-
-    const seedImages: string[] = [
-      ...rawPhotosList.map((p: any) => p.src),
-      ...rawGalleryList,
-      fallbackImg,
-    ].filter((u) => Boolean(u) && !isRateLimitedOrInvalidImage(u));
-
-    const safePhotos: AiStoryPhoto[] = [];
-    for (let i = 0; i < Math.max(6, rawPhotosList.length); i++) {
-      const existing = rawPhotosList[i];
-      const genFallback = generateAiStoryImage(titleStr, 'gallery', i, yearStr);
-      const src =
-        (existing?.src && !isRateLimitedOrInvalidImage(existing.src) ? existing.src : '') ||
-        seedImages[i] ||
-        genFallback.url;
-      const caption = existing?.caption || genFallback.caption;
-      safePhotos.push({ src, caption });
-    }
-
-    const safeGallery: string[] = Array.from(new Set(safePhotos.map((p) => p.src)));
-    while (safeGallery.length < 4) {
-      safeGallery.push(generateAiStoryImage(titleStr, 'gallery', safeGallery.length, yearStr).url);
-    }
-
-    const copy: any = {
+    const title = raw?.title || story?.title || '';
+    const photos: AiStoryPhoto[] = (Array.isArray(raw?.photos) ? raw.photos : [])
+      .map((p: any) => (typeof p === 'string' ? { src: p, caption: '' } : p))
+      .filter((p: any) => p?.src);
+    return {
       ...raw,
       id: raw?.id || story?.slug || 'story',
-      prompt: raw?.prompt || titleStr,
-      title: titleStr,
-      short: raw?.short || titleStr.split(/\s+/).slice(0, 2).join(' ').toUpperCase(),
-      kicker: raw?.kicker || raw?.period || 'Living Archive',
-      place: raw?.place || story?.region || 'Nigeria',
-      coords: raw?.coords || '9.0820° N, 8.6753° E',
-      period: raw?.period || story?.period || `${yearStr}s`,
-      year: yearStr,
-      hook: hookStr,
-      summary: summaryStr,
-      image: fallbackImg,
-      imageAlt: raw?.imageAlt || titleStr,
-      accent: raw?.accent || 'crier',
-      readMinutes: raw?.readMinutes || 8,
-      chapters: Array.isArray(raw?.chapters) && raw.chapters.length > 0
-        ? raw.chapters.map((c: any, i: number) => typeof c === 'string'
-            ? { title: c, body: summaryStr, image: fallbackImg }
-            : { title: c.title || `Chapter ${i + 1}`, body: c.body || summaryStr, image: c.image || fallbackImg })
-        : [
-            { title: 'The Genesis', body: hookStr, image: fallbackImg },
-            { title: 'The Event', body: summaryStr, image: fallbackImg },
-            { title: 'The Legacy', body: `The enduring record and memory of ${titleStr}.`, image: fallbackImg },
-          ],
-      quote: raw?.quote?.text
-        ? raw.quote
-        : {
-            text: `“History is not just what happened; it is how we remember who we are.”`,
-            by: `${titleStr} Archival Record`,
-            note: 'Documented archival record.',
-          },
-      timeline: Array.isArray(raw?.timeline) && raw.timeline.length > 0
-        ? raw.timeline
-        : [
-            { year: yearStr, title: 'Defining Event', body: hookStr },
-            { year: String(Number(yearStr) + 5 || '1965'), title: 'Consequences Unfold', body: summaryStr },
-            { year: 'Present', title: 'Enduring Memory', body: `The legacy and historical footprint of ${titleStr} remembered today.` },
-          ],
-      stats: Array.isArray(raw?.stats) && raw.stats.length > 0
-        ? raw.stats
-        : [
-            { value: yearStr, label: 'Historical Epoch' },
-            { value: '8m', label: 'Reading Experience' },
-            { value: '100%', label: 'Archival Documented' },
-          ],
-      people: Array.isArray(raw?.people) && raw.people.length > 0
-        ? raw.people
-        : [
-            {
-              name: `${titleStr} Participants`,
-              role: 'Historical Figures',
-              line: 'Key figures and communities of this historical epoch.',
-              image: fallbackImg,
-            },
-          ],
-      photos: safePhotos,
-      gallery: safeGallery,
-      facts: Array.isArray(raw?.facts) && raw.facts.length > 0
-        ? raw.facts
-        : [
-            { hook: `What made ${titleStr} a historic milestone?`, reveal: hookStr },
-            { hook: 'How does historical inquiry view these events?', reveal: summaryStr },
-            { hook: 'The living heritage today', reveal: `Today, ${titleStr} remains an indelible chapter of archival heritage.` },
-          ],
-      claims: Array.isArray(raw?.claims) && raw.claims.length > 0
-        ? raw.claims
-        : [
-            { text: hookStr, real: true, why: 'Documented archival records confirm this event.' },
-            { text: 'The developments had lasting cultural and social impact.', real: true, why: 'Documented in historical studies and community memories.' },
-          ],
-      compare: raw?.compare?.then?.image
-        ? raw.compare
-        : {
-            subject: titleStr,
-            then: { image: fallbackImg, year: yearStr, caption: 'Historical archival photograph' },
-            now: { image: fallbackImg, year: 'Today', caption: 'Modern perspective and heritage' },
-          },
-      places: Array.isArray(raw?.places) && raw.places.length > 0
-        ? raw.places
-        : [
-            {
-              name: titleStr,
-              note: 'Epicentre of the documented historical events.',
-              x: 50,
-              y: 50,
-            },
-          ],
-      routeNote: raw?.routeNote || 'Documented archival location and geographical context.',
-      media: raw?.media?.transcript
-        ? raw.media
-        : {
-            title: `${titleStr} Oral Dispatch`,
-            length: '1:45',
-            seconds: 105,
-            note: 'Read aloud by your device',
-            transcript: [hookStr, summaryStr],
-            layers: ['Wind', 'Drums', 'Crowd', 'Voices'],
-          },
-      body: Array.isArray(raw?.body) && raw.body.length > 0
-        ? raw.body
-        : [
-            hookStr,
-            summaryStr,
-            `Today, the legacy of ${titleStr} remains an integral part of historical memory and living tradition.`,
-          ],
-      takeaways: Array.isArray(raw?.takeaways) && raw.takeaways.length > 0
-        ? raw.takeaways
-        : [
-            hookStr,
-            summaryStr,
-            `The historical significance of ${titleStr} continues to shape contemporary memory.`,
-          ],
-      terms: Array.isArray(raw?.terms) && raw.terms.length > 0
-        ? raw.terms
-        : [
-            { term: 'Living Archive', meaning: 'Preserved documentation, oral dispatches, and memory passed across generations.' },
-            { term: 'Heritage', meaning: 'The collective memory and traditions handed down through generations.' },
-          ],
-      legacy: Array.isArray(raw?.legacy) && raw.legacy.length > 0
-        ? raw.legacy
-        : [
-            { title: 'The Ripple Effect', body: `The events of ${titleStr} set into motion enduring historical and cultural shifts.` },
-            { title: 'Enduring Impact', body: summaryStr },
-            { title: 'Living Memory', body: 'Preserved in archives, oral literature, and community remembrance.' },
-          ],
-      quiz: Array.isArray(raw?.quiz) && raw.quiz.length > 0
-        ? raw.quiz
-        : [
-            {
-              q: `What period is associated with ${titleStr}?`,
-              options: [`${yearStr}s`, 'Pre-colonial Era', '21st Century', 'Ancient Era'],
-              answer: 0,
-              why: `Historical chronicles document this epoch during the ${yearStr}s.`,
-            },
-          ],
-      guess: raw?.guess?.question
-        ? raw.guess
-        : {
-            question: 'How many participants were documented during these historical moments?',
-            answer: 10000,
-            min: 100,
-            max: 50000,
-            unit: 'people',
-            note: 'Based on archival estimates.',
-          },
-      words: Array.isArray(raw?.words) && raw.words.length > 0
-        ? raw.words
-        : [{ word: (titleStr.split(/\s+/)[0] || 'ARCHIVE').toUpperCase(), hint: 'Key term in this story' }],
-      sources: Array.isArray(raw?.sources) && raw.sources.length > 0
-        ? raw.sources
-        : ['Towncrier Living Archive & Historical Records', 'National Archives & Records Administration'],
-      related: Array.isArray(raw?.related) && raw.related.length > 0
-        ? raw.related
-        : [{ title: 'The Aba Women’s War of 1929', kicker: 'Resistance', image: '/images/aba/aba-women-hero.jpg' }],
-    };
-
-    if (copy.compare) {
-      const thenImg = copy.compare.then?.image || fallbackImg;
-      if (!copy.compare.now?.image || copy.compare.now.image === thenImg) {
-        const alt =
-          copy.photos?.find((p: any) => p.src && p.src !== thenImg)?.src ||
-          (copy.gallery && copy.gallery.find((g: any) => g !== thenImg)) ||
-          generateAiStoryImage(titleStr, 'compare', 1, yearStr).url;
-        copy.compare = {
-          ...copy.compare,
-          then: { ...copy.compare.then, image: thenImg },
-          now: { ...copy.compare.now, image: alt, year: copy.compare.now?.year || 'Today' },
-        };
-      }
-    }
-
-    return normalizeStory(copy as AiStory);
+      prompt: raw?.prompt || title,
+      title,
+      hook: raw?.hook || story?.hook || '',
+      summary: raw?.summary || story?.summary || '',
+      image: raw?.image || story?.image || '',
+      photos,
+      gallery: Array.isArray(raw?.gallery) && raw.gallery.length ? raw.gallery : photos.map((p) => p.src),
+    } as AiStory;
   };
 
   const normalizedInitialAiStory = React.useMemo(() => {
@@ -689,7 +142,9 @@ export function TemplateStoryEditor({
   const [aiStory, setAiStory] = useState<AiStory>(() => {
     return safeNormalizeAiStory(versions[currentVersionIndex]?.aiStory || normalizedInitialAiStory);
   });
-  const [plan, setPlan] = useState<AssembledSectionPlan>(() => {
+  // Templates read a padded copy so nothing renders blank; the saved story stays exactly as written.
+  const renderStory = React.useMemo(() => normalizeStory(aiStory), [aiStory]);
+  const [plan, setPlan] = useState<StoryPlan>(() => {
     return safeNormalizePlan(versions[currentVersionIndex]?.plan || initialPlan);
   });
   const [templateMap, setTemplateMap] = useState<LoadedTemplateMap>({});
@@ -704,6 +159,7 @@ export function TemplateStoryEditor({
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [isPublishing, setIsPublishing] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
+  const [regenerateError, setRegenerateError] = useState<string | null>(null);
   const [showRegenerateConfirm, setShowRegenerateConfirm] = useState(false);
   const [regenerateSuccess, setRegenerateSuccess] = useState(false);
   const effectiveRequesterEmail = requesterEmail || (story as any)?.requesterEmail || '';
@@ -733,18 +189,12 @@ export function TemplateStoryEditor({
     };
   }, [currentSoundscape]);
 
+  // Real photos only: the ones this story already found, or a link the editor pastes.
   useEffect(() => {
     if (!imageModalSection) return;
-    let active = true;
-    fetchDynamicVariationsForTopic(aiStory.title || story.title, imageModalSection, 4)
-      .then((urls) => {
-        if (active) setModalVariations(urls);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [imageModalSection, aiStory.title, story.title]);
+    const own = [aiStory.image, ...(aiStory.photos || []).map((p) => p.src), ...(aiStory.gallery || [])];
+    setModalVariations(Array.from(new Set(own.filter(Boolean))).slice(0, 8));
+  }, [imageModalSection, aiStory]);
 
   const handleSelectSoundscape = (newScape: SoundscapeId) => {
     setCurrentSoundscape(newScape);
@@ -899,9 +349,6 @@ export function TemplateStoryEditor({
     }
     const chosenTemplateId = list?.[0]?.id || 'default';
 
-    // 2. Synthesize rich copy & imagery for this section
-    setAiStory((prev) => synthesizeSectionData(sectionId, prev));
-
     // 3. Insert into sequence and update templateChoice
     const newSeq = [...plan.sequence];
     newSeq.splice(afterIndex + 1, 0, sectionId);
@@ -918,7 +365,6 @@ export function TemplateStoryEditor({
 
   // Switch template style for a section & automatically populate distinct imagery
   const handleSwitchTemplate = (sectionId: SectionId, templateId: string) => {
-    setAiStory((prev) => ensureDistinctMultiImages(sectionId, prev));
     setPlan({
       ...plan,
       templateChoice: {
@@ -928,11 +374,19 @@ export function TemplateStoryEditor({
     });
   };
 
+  // The look readers get for a section, unless the editor picked one.
+  const displayedTemplate = (sectionId: SectionId, list: TemplateEntry[]) =>
+    pickTemplate(sectionId, list, story.slug, {
+      hasJourney: hasGenuineJourney(aiStory),
+      hasGuess: Boolean(aiStory.guess),
+      preferredId: sectionId === 'media' ? 'video-poster' : plan.templateChoice?.[sectionId],
+    });
+
   // Rotate / cycle through available template variants for a section
   const handleRotateTemplate = (sectionId: SectionId) => {
     const list = templateMap[sectionId] || [];
     if (list.length <= 1) return;
-    const currentId = plan.templateChoice[sectionId] || list[0].id;
+    const currentId = displayedTemplate(sectionId, list)?.id || list[0].id;
     const currentIdx = list.findIndex((t) => t.id === currentId);
     const nextIdx = (currentIdx + 1) % list.length;
     const nextTemplate = list[nextIdx];
@@ -953,7 +407,7 @@ export function TemplateStoryEditor({
       const targetImg =
         activeSide === 'then'
           ? (aiStory.compare?.then?.image || aiStory.image || '')
-          : (aiStory.compare?.now?.image || generateAiStoryImage(aiStory.title, 'compare', 1, aiStory.year).url);
+          : aiStory.compare?.now?.image || '';
       setCustomImageUrl(targetImg);
     } else if (sectionId === 'gallery') {
       const targetSlot = slotIdx ?? 0;
@@ -961,14 +415,13 @@ export function TemplateStoryEditor({
       const currentSlotImg =
         aiStory.photos?.[targetSlot]?.src ||
         aiStory.gallery?.[targetSlot] ||
-        generateAiStoryImage(aiStory.title, 'gallery', targetSlot, aiStory.year).url;
+        '';
       setCustomImageUrl(currentSlotImg);
     } else if (sectionId === 'people') {
       const targetPerson = pIdx ?? 0;
       setPersonIndex(targetPerson);
       const currentPersonImg =
-        aiStory.people?.[targetPerson]?.image ||
-        generateAiStoryImage(aiStory.title, 'people', targetPerson, aiStory.year).url;
+        aiStory.people?.[targetPerson]?.image || '';
       setCustomImageUrl(currentPersonImg);
     } else {
       setCustomImageUrl(aiStory.image || '');
@@ -984,8 +437,8 @@ export function TemplateStoryEditor({
       setAiStory((prev) => {
         const c = prev.compare || {
           subject: prev.title,
-          then: { image: prev.image, year: prev.year || 'Historic', caption: 'Historical perspective' },
-          now: { image: generateAiStoryImage(prev.title, 'compare', 1, prev.year).url, year: 'Today', caption: 'Modern legacy' },
+          then: { image: prev.image, year: prev.year || '', caption: '' },
+          now: { image: '', year: 'Today', caption: '' },
         };
         return {
           ...prev,
@@ -998,33 +451,11 @@ export function TemplateStoryEditor({
       });
     } else if (imageModalSection === 'gallery') {
       setAiStory((prev) => {
-        const defaultCaptions = [
-          'Archival record',
-          'Key milestone',
-          'Historic assembly',
-          'Enduring legacy',
-          'Cultural heritage',
-          'Documentary detail',
-        ];
-        const photos = prev.photos?.length ? [...prev.photos] : [
-          { src: prev.image, caption: defaultCaptions[0] },
-          { src: generateAiStoryImage(prev.title, 'gallery', 1, prev.year).url, caption: defaultCaptions[1] },
-          { src: generateAiStoryImage(prev.title, 'gallery', 2, prev.year).url, caption: defaultCaptions[2] },
-          { src: generateAiStoryImage(prev.title, 'gallery', 3, prev.year).url, caption: defaultCaptions[3] },
-          { src: generateAiStoryImage(prev.title, 'gallery', 4, prev.year).url, caption: defaultCaptions[4] },
-          { src: generateAiStoryImage(prev.title, 'gallery', 5, prev.year).url, caption: defaultCaptions[5] },
-        ];
-        while (photos.length <= gallerySlotIndex) {
-          photos.push({
-            src: generateAiStoryImage(prev.title, 'gallery', photos.length, prev.year).url,
-            caption: defaultCaptions[photos.length % defaultCaptions.length],
-          });
-        }
+        const photos = prev.photos?.length ? [...prev.photos] : [];
+        while (photos.length <= gallerySlotIndex) photos.push({ src: '', caption: '' });
         photos[gallerySlotIndex] = { ...photos[gallerySlotIndex], src: url };
         const gallery = prev.gallery?.length ? [...prev.gallery] : photos.map((p) => p.src);
-        while (gallery.length <= gallerySlotIndex) {
-          gallery.push(generateAiStoryImage(prev.title, 'gallery', gallery.length, prev.year).url);
-        }
+        while (gallery.length <= gallerySlotIndex) gallery.push('');
         gallery[gallerySlotIndex] = url;
         const newMain = gallerySlotIndex === 0 ? url : prev.image;
         return {
@@ -1066,56 +497,56 @@ export function TemplateStoryEditor({
     setImageModalSection(null);
   };
 
-  // Full Story AI Regeneration
+  // Full Story AI Regeneration: the server rewrites this story in place, then the editor loads it as a new version.
   const handleConfirmRegenerate = async () => {
     setIsRegenerating(true);
+    setRegenerateError(null);
     try {
-      const assembled = await createAssembledAiStory({
-        id: story.slug,
-        prompt: aiStory.title || story.title,
-        era: aiStory.period || story.period,
-        region: (story.region as any) || 'Nigeria',
-        existingImage: aiStory.image || story.image,
+      const job = await startStoryJob({
+        topic: aiStory.prompt || aiStory.title || story.title,
+        era: aiStory.period || story.period || '',
+        region: story.region === 'Global' ? 'Global' : 'Nigeria',
+        target_slug: story.slug,
       });
-      setAiStory(assembled.story);
-      setPlan(assembled.plan);
+      const finished = await waitForStoryJob(job.id, () => {});
+      if (finished?.status !== 'succeeded') {
+        setRegenerateError(finished?.failure_reason || "We couldn't regenerate this story. Nothing was changed.");
+        return;
+      }
+      const { story: fresh } = await getLiveStoryAndScript(story.slug);
+      if (!fresh?.aiStoryData) {
+        setRegenerateError('The story was regenerated, but we could not load it. Reopen it to see the new version.');
+        return;
+      }
+      const freshStory = safeNormalizeAiStory(fresh.aiStoryData);
+      const freshPlan = safeNormalizePlan(fresh.templatePlan, freshStory);
+      setAiStory(freshStory);
+      setPlan(freshPlan);
 
-      // Create new version entry
       const nextVerNum = versions.length + 1;
       const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const newVersion: StoryVersion = {
-        versionNumber: nextVerNum,
-        timestamp: `Today, ${nowTime}`,
-        label: `Regenerated Narrative (v${nextVerNum})`,
-        aiStory: assembled.story,
-        plan: assembled.plan,
-      };
-
-      const updatedVersions = [...versions, newVersion];
+      const updatedVersions = [
+        ...versions,
+        {
+          versionNumber: nextVerNum,
+          timestamp: `Today, ${nowTime}`,
+          label: `Regenerated Narrative (v${nextVerNum})`,
+          aiStory: freshStory,
+          plan: freshPlan,
+        },
+      ];
       setVersions(updatedVersions);
       setCurrentVersionIndex(updatedVersions.length - 1);
-
-      const updated = {
-        ...story,
-        title: assembled.story.title,
-        hook: assembled.story.hook,
-        summary: assembled.story.summary,
-        image: assembled.story.image || story.image,
-      };
-      (updated as any).aiStoryData = assembled.story;
-      (updated as any).templatePlan = assembled.plan;
-
       try {
         localStorage.setItem(storageVersionKey, JSON.stringify(updatedVersions));
-        localStorage.setItem(`towncrier_preview_draft_${story.slug}`, JSON.stringify(updated));
+        localStorage.removeItem(`towncrier_preview_draft_${story.slug}`);
       } catch {}
 
-      onSave(updated);
       setShowRegenerateConfirm(false);
       setRegenerateSuccess(true);
       setTimeout(() => setRegenerateSuccess(false), 3500);
     } catch (err) {
-      console.error('Failed to regenerate story with AI:', err);
+      setRegenerateError(userMessage(err, "We couldn't regenerate this story. Nothing was changed."));
     } finally {
       setIsRegenerating(false);
     }
@@ -1430,9 +861,7 @@ export function TemplateStoryEditor({
             {(plan?.sequence || []).map((sectionId, idx) => {
               const meta = templateSections.find((s) => s.id === sectionId);
               const templates = templateMap[sectionId] || [];
-              const activeTemplateId = plan?.templateChoice ? plan.templateChoice[sectionId] : undefined;
-              const activeEntry =
-                templates.find((t) => t.id === activeTemplateId) || templates[0];
+              const activeEntry = displayedTemplate(sectionId, templates);
               const Component = activeEntry?.Component;
 
               return (
@@ -1455,7 +884,7 @@ export function TemplateStoryEditor({
                       {/* Template Variant Picker */}
                       <div className="relative">
                         <select
-                          value={activeTemplateId || ''}
+                          value={activeEntry?.id || ''}
                           onChange={(e) => handleSwitchTemplate(sectionId, e.target.value)}
                           className="rounded-full bg-white/15 border border-white/20 px-3.5 py-1.5 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-crier cursor-pointer pr-7 appearance-none"
                         >
@@ -1479,7 +908,7 @@ export function TemplateStoryEditor({
                         className="flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white px-3 py-1.5 text-xs font-semibold transition-all active:scale-95"
                       >
                         <RotateCw className="h-3.5 w-3.5 text-amber-400" />
-                        <span>Rotate Style ({templates.findIndex((t) => t.id === activeTemplateId) + 1}/{templates.length || 1})</span>
+                        <span>Rotate Style ({templates.findIndex((t) => t.id === activeEntry?.id) + 1}/{templates.length || 1})</span>
                       </button>
 
                       {/* Image Customizer Button (for visual sections) */}
@@ -1610,7 +1039,7 @@ export function TemplateStoryEditor({
                     >
                       {Component ? (
                         <AnimatedSectionWrapper sectionId={sectionId} templateId={activeEntry?.id}>
-                          <Component story={aiStory} />
+                          <Component story={renderStory} />
                         </AnimatedSectionWrapper>
                       ) : (
                         <div className="py-12 text-center text-stone">
@@ -1756,7 +1185,7 @@ export function TemplateStoryEditor({
                   type="button"
                   onClick={() => {
                     setCompareSide('now');
-                    setCustomImageUrl(aiStory.compare?.now?.image || generateAiStoryImage(aiStory.title, 'compare', 1, aiStory.year).url);
+                    setCustomImageUrl(aiStory.compare?.now?.image || '');
                   }}
                   className={`flex-1 rounded-full py-1.5 text-xs font-bold transition-all ${
                     compareSide === 'now'
@@ -1784,7 +1213,7 @@ export function TemplateStoryEditor({
                         setCustomImageUrl(
                           aiStory.photos?.[slotIdx]?.src ||
                           aiStory.gallery?.[slotIdx] ||
-                          generateAiStoryImage(aiStory.title, 'gallery', slotIdx, aiStory.year).url
+                          ''
                         );
                       }}
                       className={`rounded-xl py-1.5 text-xs font-bold transition-all ${
@@ -1812,7 +1241,7 @@ export function TemplateStoryEditor({
                       type="button"
                       onClick={() => {
                         setPersonIndex(idx);
-                        setCustomImageUrl(p.image || generateAiStoryImage(aiStory.title, 'people', idx, aiStory.year).url);
+                        setCustomImageUrl(p.image || '');
                       }}
                       className={`flex-1 min-w-[70px] rounded-xl py-1.5 px-2 text-xs font-bold truncate transition-all ${
                         personIndex === idx
@@ -1828,7 +1257,7 @@ export function TemplateStoryEditor({
             )}
 
             <p className="mt-3 text-xs text-white/70 leading-relaxed">
-              Paste a direct image link or choose one of our AI-generated documentary variations tailored specifically for this story:
+              Paste a direct link to a photo you have the right to use, or pick one of this story's own photos:
             </p>
 
             <div className="mt-4 space-y-4">
@@ -1836,7 +1265,7 @@ export function TemplateStoryEditor({
                 <label className="text-xs font-mono text-white/60">Direct Image URL</label>
                 <input
                   type="url"
-                  placeholder="https://images.unsplash.com/... or https://image.pollinations.ai/..."
+                  placeholder="https://upload.wikimedia.org/..."
                   value={customImageUrl}
                   onChange={(e) => setCustomImageUrl(e.target.value)}
                   className="mt-1.5 w-full rounded-xl bg-black/40 border border-white/20 px-3.5 py-2.5 text-xs font-mono text-white placeholder-white/30 focus:outline-none focus:border-crier"
@@ -1845,31 +1274,22 @@ export function TemplateStoryEditor({
 
               <div>
                 <label className="text-xs font-mono text-white/60 mb-2 block">
-                  Archival & Documentary Variations for "{aiStory.title}":
+                  Photos in "{aiStory.title}":
                 </label>
+                {modalVariations.length === 0 && <p className="text-xs text-white/50">This story has no photos yet.</p>}
                 <div className="grid grid-cols-4 gap-2">
-                  {[0, 1, 2, 3].map((variantIdx: number) => {
-                    const variantUrl =
-                      modalVariations[variantIdx] ||
-                      generateAiStoryImage(
-                        aiStory.title,
-                        imageModalSection || 'documentary',
-                        variantIdx + 10,
-                        aiStory.year
-                      ).url;
-                    return (
-                      <button
-                        key={variantIdx}
-                        type="button"
-                        onClick={() => handleApplyCustomImage(variantUrl)}
-                        className="group relative aspect-video overflow-hidden rounded-xl border border-white/20 hover:border-crier transition-all"
-                        title="Click to apply this scene"
-                      >
-                        <img src={variantUrl} alt="" className="h-full w-full object-cover group-hover:scale-105 transition-transform" />
-                        <span className="absolute inset-0 bg-black/30 group-hover:bg-transparent" />
-                      </button>
-                    );
-                  })}
+                  {modalVariations.map((variantUrl) => (
+                    <button
+                      key={variantUrl}
+                      type="button"
+                      onClick={() => handleApplyCustomImage(variantUrl)}
+                      className="group relative aspect-video overflow-hidden rounded-xl border border-white/20 hover:border-crier transition-all"
+                      title="Use this photo"
+                    >
+                      <img src={variantUrl} alt="" className="h-full w-full object-cover group-hover:scale-105 transition-transform" />
+                      <span className="absolute inset-0 bg-black/30 group-hover:bg-transparent" />
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>
@@ -2065,8 +1485,9 @@ export function TemplateStoryEditor({
             </div>
             <h3 className="font-tight text-2xl font-bold">Regenerate Story?</h3>
             <p className="mt-2 text-xs text-white/70 leading-relaxed">
-              This will re-run AI generation for <strong>{aiStory.title || story.title}</strong>, creating fresh historical copy, chapters, timeline, facts, and authentic photography presets.
+              This rewrites <strong>{aiStory.title || story.title}</strong> from fresh research and real, credited photos. It replaces the saved story and takes a minute or two.
             </p>
+            {regenerateError && <p className="mt-3 text-xs text-rose-300">{regenerateError}</p>}
 
             <div className="mt-6 flex justify-center gap-3">
               <button

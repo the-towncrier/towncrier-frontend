@@ -4,7 +4,7 @@ import { RouteMap } from '../kit/RouteMap';
 
 /** Tap a stop on the map; the photo panel answers. */
 export function MapSplitPlace({ story }: TemplateProps) {
-  const [i, setI] = useState(3);
+  const [i, setI] = useState(Math.min(3, story.places.length - 1));
   const p = story.places[i];
   return (
     <section className="grid w-full md:min-h-[540px] md:grid-cols-2">

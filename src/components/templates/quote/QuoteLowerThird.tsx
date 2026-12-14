@@ -6,7 +6,7 @@ export function QuoteLowerThird({ story }: TemplateProps) {
   const q = story.quote;
   return (
     <section className="relative flex min-h-[520px] w-full items-end overflow-hidden bg-ink">
-      <img src={story.gallery[1]} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      <img src={(story.gallery[1] ?? story.image)} alt="" className="absolute inset-0 h-full w-full object-cover" />
       <div className="absolute inset-x-0 bottom-0 h-1/2 bg-ink/70" />
       <div className="relative w-full px-6 pb-10 md:px-14">
         <p className="max-w-4xl font-serif text-3xl italic leading-snug text-white md:text-5xl">“{q.text}”</p>

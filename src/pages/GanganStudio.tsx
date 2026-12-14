@@ -8,10 +8,10 @@ import { SiteFooter } from '../components/SiteFooter';
 import { SEOHead } from '../components/SEOHead';
 import { Gangan } from '../components/mascot/Gangan';
 import { ApiError, userMessage } from '../lib/api';
-import { generateStory, GenerationProgress } from '../services/storyGenerator';
-import { addCustomStory, saveCustomScript, updateStoryStatus, deleteCustomStory } from '../data/stories';
+import { isActiveJob, listStoryJobs, startStoryJob, StoryJob, STORY_JOB_STEPS, waitForStoryJob } from '../lib/storyJobs';
+import { updateStoryStatus, deleteCustomStory } from '../data/stories';
 import {
-  saveUserStoryToDb,
+  getLiveStoryAndScript,
   getUserStoriesFromDb,
   publishUserStoryInDb,
   setUserStoryStatusInDb,
@@ -19,7 +19,6 @@ import {
   UserStoryRecord,
 } from '../lib/data';
 import { Story } from '../types/story';
-import { StoryScript } from '../types/script';
 import { useSound } from '../contexts/SoundContext';
 import {
   ArrowRightIcon,
@@ -115,16 +114,19 @@ export function GanganStudio() {
     setSearchParams({ tab }, { replace: true });
   };
 
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [progress, setProgress] = useState<GenerationProgress | null>(null);
-  const [generatedResult, setGeneratedResult] = useState<{ story: Story; script: StoryScript } | null>(null);
+  const [job, setJob] = useState<StoryJob | null>(null);
+  const [isStarting, setIsStarting] = useState(false);
+  const [overlayHidden, setOverlayHidden] = useState(false);
+  const isGenerating = isStarting || isActiveJob(job);
+  const progress = STORY_JOB_STEPS[Math.min(Math.max(job?.step || 1, 1), STORY_JOB_STEPS.length) - 1];
+  const [generatedResult, setGeneratedResult] = useState<{ story: Story } | null>(null);
   const [showResultModal, setShowResultModal] = useState(false);
   const [previewStory, setPreviewStory] = useState<UserStoryRecord | null>(null);
 
   const sound = useSound();
   useEffect(() => {
     if (showResultModal && generatedResult && sound) {
-      const sc = (generatedResult.story.soundscape as any) || (generatedResult.script.soundscape as any) || 'night-crowd';
+      const sc = (generatedResult.story.soundscape as any) || 'night-crowd';
       sound.playScape(sc);
     } else if (previewStory && sound) {
       const sc = (previewStory.story_data?.soundscape as any) || 'night-crowd';
@@ -191,8 +193,49 @@ export function GanganStudio() {
     }
   }, [user]);
 
+  // Follow a job until it ends; the server keeps writing even if the reader leaves, and emails them either way.
+  const followJob = async (startedJob: StoryJob, signal?: AbortSignal) => {
+    setJob(startedJob);
+    const finished = await waitForStoryJob(startedJob.id, setJob, signal);
+    if (!finished) return;
+    refreshTokens();
+    setOverlayHidden(false);
+    if (finished.status === 'succeeded' && finished.story_slug) {
+      const { story } = await getLiveStoryAndScript(finished.story_slug);
+      if (story) {
+        setGeneratedResult({ story });
+        setShowResultModal(true);
+      }
+      setTopic('');
+      try {
+        localStorage.removeItem('towncrier_studio_draft_prompt');
+      } catch {
+        // Storage can be unavailable (private mode); the prompt just isn't cleared.
+      }
+      await refreshStories();
+    } else if (finished.status === 'rejected') {
+      setTopicWarning({ reason: finished.failure_reason, suggestions: finished.suggestions });
+    } else {
+      setTopicWarning({ reason: `${finished.failure_reason} You haven't been charged a token. Please try again.` });
+    }
+    setJob(null);
+  };
+
+  // Pick up a story that is still being written, e.g. after a reload or coming back from another page.
+  useEffect(() => {
+    if (!user) return;
+    const controller = new AbortController();
+    listStoryJobs()
+      .then((jobs) => {
+        const active = jobs.find((j) => isActiveJob(j) && !j.editorial);
+        if (active && !controller.signal.aborted) followJob(active, controller.signal);
+      })
+      .catch((e) => console.warn('Could not load story jobs:', e));
+    return () => controller.abort();
+  }, [user?.id]);
+
   const startGeneration = async (promptTopic: string) => {
-    if (!promptTopic.trim()) return;
+    if (!promptTopic.trim() || isGenerating) return;
     setTopicWarning(null);
 
     if (!user) {
@@ -218,77 +261,32 @@ export function GanganStudio() {
       return;
     }
 
-    setIsGenerating(true);
-    setProgress({
-      step: 1,
-      totalSteps: 5,
-      label: 'Researching your topic…',
-      ganganLine: 'Digging through the history books…',
-    });
+    setIsStarting(true);
+    setOverlayHidden(false);
     setGeneratedResult(null);
     setIsPublished(false);
-
+    let started: StoryJob;
     try {
-      const result = await generateStory(
-        {
-          topic: promptTopic.trim(),
-          era: era.trim(),
-          tone,
-          region,
-          authorName: user.name,
-          authorAvatar: user.avatar_url,
-          authorId: user.id,
-          draft: true,
-        },
-        (p) => setProgress(p)
-      );
-
-      // The server took the token when it wrote the story; pick up the new balance.
-      refreshTokens();
-
-      // Save script locally for fast access
-      saveCustomScript(result.script);
-
-      await saveUserStoryToDb({
-        user_id: user.id,
-        slug: result.story.slug,
-        title: result.story.title,
-        status: 'draft',
-        author_name: user.name,
-        author_avatar: user.avatar_url,
-        story_data: result.story,
-        script_data: result.script,
-      });
-
-      setGeneratedResult(result);
-      setShowResultModal(true);
-
-      // Clear the prompt input field and draft storage after successful story generation
-      setTopic('');
-      try {
-        localStorage.removeItem('towncrier_studio_draft_prompt');
-        localStorage.removeItem('towncrier_pending_studio_prompt');
-      } catch {}
-
-      await refreshStories();
-
-      // The server emails the author when it saves a new studio story.
-    } catch (e: any) {
-      console.error('Generation error:', e);
+      started = await startStoryJob({ topic: promptTopic.trim(), era: era.trim(), tone, region });
+    } catch (e) {
       if (e instanceof ApiError && e.status === 402) {
         openTokenModal();
+      } else if (e instanceof ApiError && e.status === 409) {
+        setTopicWarning({ reason: 'Gangan is still writing your last story. Wait for it to finish, then try again.' });
+      } else {
+        setTopicWarning({ reason: userMessage(e, "We couldn't start your story. You haven't been charged a token. Please try again.") });
       }
-      setTopicWarning({
-        reason: e?.suggestions
-          ? e.message
-          : userMessage(e, "We couldn't finish your story this time. You haven't been charged a token. Please try again."),
-        // Only a rejected topic gets alternatives; other failures aren't the topic's fault.
-        suggestions: e?.suggestions,
-      });
+      return;
     } finally {
-      setIsGenerating(false);
-      setProgress(null);
+      setIsStarting(false);
     }
+    refreshTokens();
+    try {
+      localStorage.removeItem('towncrier_pending_studio_prompt');
+    } catch {
+      // Storage can be unavailable (private mode); nothing to clean up then.
+    }
+    await followJob(started);
   };
 
   const handlePublishToggle = async (slug: string, currentStatus: 'draft' | 'published') => {
@@ -450,6 +448,16 @@ export function GanganStudio() {
               <span>•</span>
               <span>Your balance: <strong className="text-ink font-bold">{tokens} {tokens === 1 ? 'Token' : 'Tokens'}</strong></span>
             </div>
+
+            {isGenerating && overlayHidden && job && (
+              <button
+                type="button"
+                onClick={() => setOverlayHidden(false)}
+                className="mt-3 text-xs text-stone hover:text-ink"
+              >
+                Gangan is writing “{job.topic}” ({progress.label.replace('…', '').toLowerCase()}). We'll email you when it's ready.
+              </button>
+            )}
 
             {/* Topic Warning & Gangan Suggestions */}
             <AnimatePresence>
@@ -789,7 +797,7 @@ export function GanganStudio() {
 
       {/* ===== GENERATION IN PROGRESS MODAL (ROOT-LEVEL VIEWPORT OVERLAY) ===== */}
       <AnimatePresence>
-        {isGenerating && (
+        {isGenerating && !overlayHidden && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -807,19 +815,27 @@ export function GanganStudio() {
                 <Gangan size={72} mood="excited" talking={true} label="Gangan writing" />
               </div>
               <h3 className="font-tight text-xl font-bold text-ink">
-                {progress?.label || 'Researching your topic…'}
+                {progress.label}
               </h3>
-              <p className="mt-1 text-xs text-stone font-mono">
-                {progress?.ganganLine || 'Digging through the history books…'}
-              </p>
+              <p className="mt-1 text-xs text-stone font-mono">{progress.ganganLine}</p>
 
               {/* Progress bar */}
               <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-canvas">
                 <div
                   className="h-full bg-crier transition-all duration-300"
-                  style={{ width: `${((progress?.step ?? 1) / (progress?.totalSteps ?? 5)) * 100}%` }}
+                  style={{ width: `${((job?.step || 1) / STORY_JOB_STEPS.length) * 100}%` }}
                 />
               </div>
+              <p className="mt-5 text-xs text-stone leading-relaxed">
+                This takes a minute or two. You can leave this page: we'll email you when your story is ready.
+              </p>
+              <button
+                type="button"
+                onClick={() => setOverlayHidden(true)}
+                className="mt-3 text-xs font-semibold text-crier hover:underline"
+              >
+                Keep browsing
+              </button>
             </motion.div>
           </motion.div>
         )}

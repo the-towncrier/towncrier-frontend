@@ -6,7 +6,7 @@ import { TemplateProps } from '../../../types/aiStory';
 export function IntroStartReading({ story }: TemplateProps) {
   return (
     <section className="grid w-full md:grid-cols-[1fr_1.2fr]">
-      <img src={story.gallery[1]} alt="" className="h-[300px] w-full object-cover md:h-full" />
+      <img src={(story.gallery[1] ?? story.image)} alt="" className="h-[300px] w-full object-cover md:h-full" />
       <div className="flex flex-col justify-center bg-paperwhite px-6 py-14 text-ink md:px-14">
         <p className="font-mono text-xs text-crier">{story.kicker}</p>
         <p className="mt-4 font-tight text-3xl font-extrabold leading-tight tracking-[-0.04em] md:text-5xl">{story.summary}</p>
