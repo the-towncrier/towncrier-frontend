@@ -55,7 +55,7 @@ import {
 import { Story } from '../types/story';
 import { ALL_SOUNDSCAPES, SoundscapeId, getRandomSoundscape } from '../utils/soundscapes';
 import { TemplateStoryEditor } from '../components/story/TemplateStoryEditor';
-import { createAssembledAiStory } from '../services/sectionAssembler';
+import { startStoryJob, StoryJobInput, waitForStoryJob } from '../lib/storyJobs';
 import {
   addCustomStory,
   deleteCustomStory,
@@ -105,6 +105,7 @@ import {
   syncEditorialStoryToDb,
   hydrateEditorialStoriesFromDb,
   saveUserStoryToDb,
+  getLiveStoryAndScript,
 } from '../lib/data';
 
 type TabKey = 'stories' | 'user_stories' | 'users' | 'newsletter' | 'requests' | 'donations' | 'admin' | 'inbox' | 'outbox';
@@ -476,226 +477,72 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
       }
     } catch {}
 
-    // For published editorial stories: preserve existing sections exactly as they are without AI overwrite
+    // A published story keeps exactly what it has: nothing is invented to fill the editor (M10).
     if (storyToOpen.status === 'published') {
-      const initialSoundscape = storyToOpen.soundscape || getRandomSoundscape(storyToOpen.title).id;
-      const initialChapters = Array.isArray(storyToOpen.chapters) && storyToOpen.chapters.length > 0
-        ? storyToOpen.chapters.map((c: any, i: number) => typeof c === 'string'
-            ? { title: c, body: storyToOpen.summary || `The story of ${storyToOpen.title}.`, image: storyToOpen.image }
-            : { title: c.title || `Chapter ${i + 1}`, body: c.body || storyToOpen.summary, image: c.image || storyToOpen.image })
-        : [
-            { title: 'The Genesis', body: storyToOpen.hook || storyToOpen.summary, image: storyToOpen.image },
-            { title: 'The Event', body: storyToOpen.summary || storyToOpen.hook, image: storyToOpen.image },
-            { title: 'The Legacy', body: `The enduring record and memory of ${storyToOpen.title}.`, image: storyToOpen.image },
-          ];
-
-      const yearStr = String(storyToOpen.year || '1960');
-      const periodStr = storyToOpen.period || `${yearStr}s`;
-      const titleStr = storyToOpen.title;
-      const hookStr = storyToOpen.hook || `The documented story of ${titleStr}.`;
-      const summaryStr = storyToOpen.summary || `Archival records show the enduring impact of this epoch.`;
-      const imageStr = storyToOpen.image || '/images/stories/admin-placeholder.jpg';
-
-      const initialAiStoryData: any = {
-        id: storyToOpen.slug,
-        prompt: titleStr,
-        title: titleStr,
-        short: titleStr.split(/\s+/).slice(0, 2).join(' ').toUpperCase(),
-        kicker: periodStr,
-        place: storyToOpen.region || 'Nigeria',
-        coords: '9.0820° N, 8.6753° E',
-        period: periodStr,
-        year: yearStr,
-        hook: hookStr,
-        summary: summaryStr,
-        image: imageStr,
-        imageAlt: storyToOpen.imageAlt || titleStr,
-        gallery: [imageStr, imageStr, imageStr, imageStr],
-        photos: [
-          { src: imageStr, caption: titleStr },
-          { src: imageStr, caption: `${titleStr} Documented Record` },
-          { src: imageStr, caption: `${titleStr} Archival Photograph` },
-          { src: imageStr, caption: `${titleStr} Historical Perspective` },
-          { src: imageStr, caption: `${titleStr} Living Memory` },
-          { src: imageStr, caption: `${titleStr} Heritage Archive` },
-        ],
-        accent: 'crier',
-        readMinutes: storyToOpen.readMinutes || 8,
-        soundscape: initialSoundscape,
-        chapters: initialChapters,
-        quote: {
-          text: `“History is not just what happened; it is how we remember who we are.”`,
-          by: `${titleStr} Archival Record`,
-          note: 'Documented archival record.',
-        },
-        timeline: [
-          { year: yearStr, title: 'Defining Event', body: hookStr },
-          { year: String(Number(yearStr) + 5 || '1965'), title: 'Consequences Unfold', body: summaryStr },
-          { year: 'Present', title: 'Enduring Memory', body: `The legacy and historical footprint of ${titleStr} remembered today.` },
-        ],
-        stats: [
-          { value: yearStr, label: 'Historical Epoch' },
-          { value: `${storyToOpen.readMinutes || 8}m`, label: 'Read Time' },
-          { value: '100%', label: 'Archival Documented' },
-        ],
-        people: [
-          {
-            name: `${titleStr} Figures`,
-            role: 'Historical Participants',
-            line: 'Documented leaders and communities of this historical epoch.',
-            image: imageStr,
-          },
-        ],
-        facts: [
-          { hook: `What made ${titleStr} a historic milestone?`, reveal: hookStr },
-          { hook: 'How does historical inquiry view these events?', reveal: summaryStr },
-          { hook: 'The living heritage today', reveal: `Today, ${titleStr} remains an indelible chapter of archival heritage.` },
-        ],
-        claims: [
-          { text: hookStr, real: true, why: 'Documented historical archives confirm this event.' },
-          { text: `The developments had lasting cultural and social impact.`, real: true, why: 'Documented in historical studies and community memories.' },
-        ],
-        compare: {
-          subject: titleStr,
-          then: { image: imageStr, year: yearStr, caption: 'Historical archival photograph' },
-          now: { image: imageStr, year: 'Today', caption: 'Modern perspective and heritage' },
-        },
-        places: [
-          {
-            name: titleStr,
-            note: 'Epicentre of the documented historical events.',
-            x: 50,
-            y: 50,
-          },
-        ],
-        routeNote: 'Documented archival location and geographical context.',
-        media: {
-          title: `${titleStr} Oral Dispatch`,
-          length: '1:45',
-          seconds: 105,
-          note: 'Narrated with device speech synthesis',
-          transcript: [hookStr, summaryStr],
-          layers: ['Wind', 'Drums', 'Crowd', 'Voices'],
-        },
-        body: [
-          hookStr,
-          summaryStr,
-          `Today, the legacy of ${titleStr} remains an integral part of historical memory and living tradition.`,
-        ],
-        takeaways: [
-          hookStr,
-          summaryStr,
-          `The historical significance of ${titleStr} continues to shape contemporary memory.`,
-        ],
-        terms: [
-          { term: 'Living Archive', meaning: 'Preserved documentation, oral dispatches, and memory passed across generations.' },
-          { term: 'Heritage', meaning: 'The collective memory and traditions handed down through generations.' },
-        ],
-        legacy: [
-          { title: 'The Ripple Effect', body: `The events of ${titleStr} set into motion enduring historical and cultural shifts.` },
-          { title: 'Enduring Impact', body: summaryStr },
-          { title: 'Living Memory', body: `Preserved in archives, oral literature, and community remembrance.` },
-        ],
-        quiz: [
-          {
-            q: `What period is associated with ${titleStr}?`,
-            options: [periodStr, 'Pre-colonial Era', '21st Century', 'Ancient Era'],
-            answer: 0,
-            why: `Historical chronicles document this epoch during the ${periodStr}.`,
-          },
-        ],
-        guess: {
-          question: `How many participants were documented during these historical moments?`,
-          answer: 10000,
-          min: 100,
-          max: 50000,
-          unit: 'people',
-          note: 'Based on archival estimates.',
-        },
-        words: [
-          { word: (titleStr.split(/\s+/)[0] || 'ARCHIVE').toUpperCase(), hint: 'Key term in this story' },
-        ],
-        sources: [
-          'Towncrier Living Archive & Historical Records',
-          'National Archives & Records Administration',
-        ],
-        related: [
-          { title: 'The Aba Women’s War of 1929', kicker: 'Resistance', image: '/images/aba/aba-women-hero.jpg' },
-          { title: 'FESTAC ’77', kicker: 'Culture', image: '/images/festac/national-theatre-festac.jpg' },
-        ],
-      };
-
-      const initialTemplatePlan: any = {
-        archetype: 'cultural_renaissance',
-        accent: 'crier',
-        sequence: ['hero', 'intro', 'media', 'chapter', 'image', 'prose', 'gallery', 'facts', 'legacy', 'ending'],
-        templateChoice: {
-          hero: 'editorial-portrait',
-          intro: 'default',
-          media: 'video-poster',
-          chapter: 'default',
-          image: 'default',
-          prose: 'default',
-          quote: 'default',
-          timeline: 'default',
-          stats: 'default',
-          people: 'default',
-          gallery: 'default',
-          compare: 'default',
-          facts: 'default',
-          glossary: 'default',
-          game: 'default',
-          legacy: 'default',
-          ending: 'default',
-        },
-      };
-
+      const chapters = (storyToOpen.chapters || [])
+        .filter((c: any) => c && typeof c === 'object' && c.body)
+        .map((c: any) => ({ title: c.title || '', body: c.body, image: c.image || '' }));
       const updated: Story = {
         ...storyToOpen,
-        soundscape: initialSoundscape,
+        soundscape: storyToOpen.soundscape || getRandomSoundscape(storyToOpen.title).id,
       };
-      (updated as any).aiStoryData = initialAiStoryData;
-      (updated as any).templatePlan = initialTemplatePlan;
-
+      (updated as any).aiStoryData = {
+        id: storyToOpen.slug,
+        prompt: storyToOpen.title,
+        title: storyToOpen.title,
+        hook: storyToOpen.hook || '',
+        summary: storyToOpen.summary || '',
+        period: storyToOpen.period || '',
+        year: storyToOpen.year ? String(storyToOpen.year) : '',
+        image: storyToOpen.image || '',
+        imageAlt: storyToOpen.imageAlt || storyToOpen.title,
+        readMinutes: storyToOpen.readMinutes,
+        soundscape: updated.soundscape,
+        chapters,
+        photos: storyToOpen.image ? [{ src: storyToOpen.image, caption: storyToOpen.imageAlt || storyToOpen.title }] : [],
+        body: [storyToOpen.summary].filter(Boolean),
+      };
+      (updated as any).templatePlan = {};
       setStudioEditorStory(updated);
       return;
     }
 
-    setIsSynthesizingEditorialSlug(storyToOpen.slug);
+    await buildEditorialDraft(storyToOpen.slug, {
+      topic: storyToOpen.title,
+      era: storyToOpen.period || '',
+      region: storyToOpen.region === 'Global' ? 'Global' : 'Nigeria',
+      target_slug: storyToOpen.slug,
+    });
+  };
+
+  /** Writes an editorial story on the server (real research and credited photos only), then opens it in the editor. */
+  const buildEditorialDraft = async (busySlug: string, input: StoryJobInput, onBusy = setIsSynthesizingEditorialSlug) => {
+    const fail = (message: string) => {
+      setCopyFeedback(message);
+      setTimeout(() => setCopyFeedback(null), 6000);
+    };
+    onBusy(busySlug);
     try {
-      const assembled = await createAssembledAiStory({
-        id: storyToOpen.slug,
-        prompt: storyToOpen.title,
-        era: storyToOpen.period,
-        region: (storyToOpen.region as any) || 'Nigeria',
-        existingImage: storyToOpen.image,
-      });
-
-      const initialSoundscape = storyToOpen.soundscape || getRandomSoundscape(storyToOpen.title).id;
-      const updated: Story = {
-        ...storyToOpen,
-        title: storyToOpen.title || assembled.story.title,
-        hook: storyToOpen.hook || assembled.story.hook,
-        summary: storyToOpen.summary || assembled.story.summary,
-        image: storyToOpen.image || assembled.story.image,
-        soundscape: initialSoundscape,
-      };
-      (updated as any).aiStoryData = {
-        ...assembled.story,
-        soundscape: initialSoundscape,
-      };
-      (updated as any).templatePlan = assembled.plan;
-
-      setStoriesList((prev) => prev.map((s) => (s.slug === updated.slug ? updated : s)));
-      addCustomStory(updated);
-      syncEditorialStoryToDb(updated, updated.status).catch((e) =>
-        console.warn('[AdminDashboard] Failed to sync editorial draft to DB:', e)
+      const job = await startStoryJob({ ...input, editorial: true });
+      const finished = await waitForStoryJob(job.id, () => {});
+      if (finished?.status !== 'succeeded' || !finished.story_slug) {
+        fail(`We couldn't build that draft. ${finished?.failure_reason || ''}`.trim());
+        return;
+      }
+      const { story: written } = await getLiveStoryAndScript(finished.story_slug);
+      if (!written?.aiStoryData) {
+        fail("We couldn't open the new draft. Reload the page to see it.");
+        return;
+      }
+      setStoriesList((prev) =>
+        prev.some((s) => s.slug === written.slug) ? prev.map((s) => (s.slug === written.slug ? written : s)) : [written, ...prev]
       );
-      setStudioEditorStory(updated);
+      addCustomStory(written);
+      setStudioEditorStory(written);
     } catch (err) {
-      console.error('Error synthesizing template draft for editorial story:', err);
+      fail(userMessage(err, "We couldn't build that draft. Please try again."));
     } finally {
-      setIsSynthesizingEditorialSlug(null);
+      onBusy(null);
     }
   };
 
@@ -747,109 +594,20 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
     }
   }, [searchParams, storiesList, userStories, studioEditorStory]);
 
-  const handleRegenerateEditorialStory = async (storyToRegenerate: Story) => {
-    setIsSynthesizingEditorialSlug(storyToRegenerate.slug);
-    try {
-      const assembled = await createAssembledAiStory({
-        id: storyToRegenerate.slug,
-        prompt: storyToRegenerate.title,
-        era: storyToRegenerate.period,
-        region: (storyToRegenerate.region as any) || 'Nigeria',
-        existingImage: storyToRegenerate.image,
-      });
+  const handleRegenerateEditorialStory = (storyToRegenerate: Story) =>
+    buildEditorialDraft(storyToRegenerate.slug, {
+      topic: storyToRegenerate.title,
+      era: storyToRegenerate.period || '',
+      region: storyToRegenerate.region === 'Global' ? 'Global' : 'Nigeria',
+      target_slug: storyToRegenerate.slug,
+    });
 
-      const initialSoundscape = storyToRegenerate.soundscape || getRandomSoundscape(storyToRegenerate.title).id;
-      const updated: Story = {
-        ...storyToRegenerate,
-        title: storyToRegenerate.title || assembled.story.title,
-        hook: storyToRegenerate.hook || assembled.story.hook,
-        summary: storyToRegenerate.summary || assembled.story.summary,
-        image: storyToRegenerate.image || assembled.story.image,
-        soundscape: initialSoundscape,
-      };
-      (updated as any).aiStoryData = {
-        ...assembled.story,
-        soundscape: initialSoundscape,
-      };
-      (updated as any).templatePlan = assembled.plan;
-
-      setStoriesList((prev) => prev.map((s) => (s.slug === updated.slug ? updated : s)));
-      addCustomStory(updated);
-      syncEditorialStoryToDb(updated, updated.status).catch((e) =>
-        console.warn('[AdminDashboard] Failed to sync editorial draft to DB:', e)
-      );
-      setStudioEditorStory(updated);
-    } catch (err) {
-      console.error('Error regenerating editorial story:', err);
-    } finally {
-      setIsSynthesizingEditorialSlug(null);
-    }
-  };
-
-  const handleSynthesizeRequestDraft = async (req: StoryRequestRecord) => {
-    setIsSynthesizingRequest(req.id);
-    try {
-      const baseSlug = req.topic.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'request';
-      const slug = `${baseSlug}-${Date.now().toString(36).slice(-4)}`;
-
-      const assembled = await createAssembledAiStory({
-        id: slug,
-        prompt: req.topic,
-        region: req.category === 'Global' ? 'Global' : 'Nigeria',
-      });
-
-      const initialSoundscape = getRandomSoundscape(req.topic).id;
-      const newStory: Story = {
-        slug,
-        title: assembled.story.title,
-        hook: assembled.story.hook,
-        summary: assembled.story.summary,
-        period: assembled.story.period,
-        year: parseInt(assembled.story.year, 10) || 1960,
-        categories: ['History'],
-        region: req.category === 'Global' ? 'Global' : 'Nigeria',
-        image: assembled.story.image,
-        imageAlt: assembled.story.title,
-        status: 'in-research',
-        readMinutes: assembled.story.readMinutes,
-        formats: ['Archival photos', 'Interactive Dossier'],
-        theme: {
-          bg: '#0a0d16',
-          fg: '#f1f2f4',
-          accent: '#9db4f0',
-          muted: '#737c90',
-          surface: '#141a2a',
-          onAccent: '#0a0d16',
-        },
-        chapters: assembled.story.chapters.map((c) => c.title),
-        reads: 1,
-        isNew: true,
-        published: 'Just now',
-        authorName: req.email?.split('@')[0] || 'Community Reader',
-        authorAvatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${req.email || req.topic}`,
-        isUserStory: false,
-        draft: true,
-        soundscape: initialSoundscape,
-      };
-
-      (newStory as any).aiStoryData = {
-        ...assembled.story,
-        soundscape: initialSoundscape,
-      };
-      (newStory as any).templatePlan = assembled.plan;
-      (newStory as any).requesterEmail = req.email;
-      (newStory as any).requesterName = req.email?.split('@')[0] || 'Community Reader';
-      (newStory as any).requestId = req.id;
-
-      setStoriesList((prev) => [newStory, ...prev]);
-      addCustomStory(newStory);
-      setStudioEditorStory(newStory);
-    } catch (err) {
-      console.error('Error synthesizing story draft from request:', err);
-    } finally {
-      setIsSynthesizingRequest(null);
-    }
-  };
+  const handleSynthesizeRequestDraft = (req: StoryRequestRecord) =>
+    buildEditorialDraft(
+      req.id,
+      { topic: req.topic, region: req.category === 'Global' ? 'Global' : 'Nigeria', story_request_id: req.id },
+      setIsSynthesizingRequest
+    );
 
   const handleSaveDraftFromStudio = (updated: Story) => {
     setStoriesList((prev) => prev.map((s) => (s.slug === updated.slug ? updated : s)));

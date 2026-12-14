@@ -31,13 +31,17 @@ Plan: backend on Google Cloud Run in `europe-west3` (decision 0006 in `towncrier
   - [ ] `DB_CONN_MAX_AGE` (the admin dashboard is slow without it: every request opens a new database connection)
   - [ ] `BREVO_API_KEY`, `BREVO_SENDER_NAME`, `BREVO_SENDER_EMAIL`, `ANYMAIL_WEBHOOK_SECRET`, `EMAIL_DAILY_ALERT_THRESHOLD`
   - [ ] `GEMINI_API_KEY`, `GROQ_API_KEY`, `UNSPLASH_ACCESS_KEY`
+  - [ ] `OPENVERSE_CLIENT_ID`, `OPENVERSE_CLIENT_SECRET` from the production Openverse app ("The Towncrier Stories", info@), not the dev one
   - [ ] `PAYSTACK_LIVE_SECRET_KEY` (used because `ENVIRONMENT=production`; other environments use `PAYSTACK_TEST_SECRET_KEY`).
   - [ ] `SENTRY_DSN` (project `towncrier-server`)
-- [ ] Cloud Tasks (runs the end of a monthly donor's grace period; needs the monthly-donation work to be live):
+- [ ] Cloud Tasks (runs AI Studio story jobs, and the end of a monthly donor's grace period):
   - [ ] Create the queue in `europe-west3`, with a few retries and backoff, so a Paystack outage retries the task: `gcloud tasks queues create <queue> --location=europe-west3 --max-attempts=10 --min-backoff=60s`
   - [ ] Create a service account for it. Give the Cloud Run runtime account `roles/cloudtasks.enqueuer` on the queue and `roles/iam.serviceAccountUser` on that service account.
   - [ ] Set `CLOUD_TASKS_PROJECT`, `CLOUD_TASKS_QUEUE` and `CLOUD_TASKS_SERVICE_ACCOUNT` (and `CLOUD_TASKS_LOCATION` if not `europe-west3`). `API_URL` must be the public origin, because Cloud Tasks sends it as the token audience.
   - [ ] Test it: fail a charge on a test subscription, check the task appears in the queue with a time 4 days ahead, then run it from the console and see the subscription become cancelled. Calling the endpoint with any other token must return 401.
+  - [ ] Story jobs take up to about 3 minutes: keep the Cloud Run request timeout at 300 s or more. Start a story in the Studio and check it finishes; calling `POST /api/tasks/run-story-generation/` with any other token must return 401.
+- [ ] Story job sweeper: run `manage.py run_story_generations` (without `--watch`) as a Cloud Run job every 5 minutes. It refunds jobs stuck for 10 minutes and runs any job Cloud Tasks missed.
+- [ ] Europeana: request a project API key (the personal key is for development only) and set it before launch.
 - [ ] Email queue: run `manage.py send_queued_emails` (without `--watch`) as a Cloud Run job every minute from Cloud Scheduler. Without it, newsletters never leave the queue.
 
 ## Frontend (Vercel)

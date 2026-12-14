@@ -13,17 +13,17 @@ export function StatsBento({ story }: TemplateProps) {
           <p className="font-anton text-8xl leading-none md:text-[150px]">{s0.value}</p>
           <p className="mt-4 max-w-sm text-lg font-medium">{s0.label}</p>
         </div>
-        {[s1, s2].map((s) =>
+        {[s1, s2].filter(Boolean).map((s) =>
         <div key={s.label} className="flex flex-col justify-end rounded-[28px] bg-white p-6 text-ink">
             <p className="font-tight text-5xl font-extrabold tracking-[-0.05em]">{s.value}</p>
             <p className="mt-2 text-sm text-stone">{s.label}</p>
           </div>
         )}
-        <img src={story.gallery[1]} alt="" className="h-[220px] w-full rounded-[28px] object-cover md:h-full" />
-        <div className="flex flex-col justify-end rounded-[28px] bg-ink p-6 text-bone">
+        <img src={(story.gallery[1] ?? story.image)} alt="" className="h-[220px] w-full rounded-[28px] object-cover md:h-full" />
+        {s3 && <div className="flex flex-col justify-end rounded-[28px] bg-ink p-6 text-bone">
           <p className="font-tight text-5xl font-extrabold tracking-[-0.05em]">{s3.value}</p>
           <p className="mt-2 text-sm text-bone/60">{s3.label}</p>
-        </div>
+        </div>}
       </div>
     </section>);
 

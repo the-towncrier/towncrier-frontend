@@ -2,21 +2,16 @@ import React from 'react';
 import { TemplateProps } from '../../../types/aiStory';
 import { SceneClip } from '../../story/scenes/SceneClip';
 import { ClipFrame } from '../../../types/story';
-import { generateAiStoryImage, isRateLimitedOrInvalidImage } from '../../../services/imageSearchService';
+import { imageOr } from '../../../utils/placeholderImage';
 
 /** Photo slideshow & video sequence: using the authentic SceneClip motion slider from the main stories */
 export function MediaVideoPoster({ story }: TemplateProps) {
   const videoUrl = story.videoUrl || story.media?.videoUrl;
-  const topicTitle = story.title || story.prompt || 'Living Archive';
-  const storyEra = story.year || story.period || 'Archive';
 
   const rawPhotos = story.photos?.length
     ? story.photos
     : story.gallery?.length
-    ? story.gallery.map((g, i) => ({
-        src: g,
-        caption: generateAiStoryImage(topicTitle, 'gallery', i, storyEra).caption,
-      }))
+    ? story.gallery.map((g) => ({ src: g, caption: '' }))
     : [{ src: story.image, caption: story.hook || story.title }];
 
   const narrativeBeats = [
@@ -43,12 +38,9 @@ export function MediaVideoPoster({ story }: TemplateProps) {
     const finalCaption =
       !isGenericCaption && idx > 0
         ? rawCap
-        : beatCaption || rawCap || generateAiStoryImage(topicTitle, 'gallery', idx, storyEra).caption;
+        : beatCaption || rawCap || story.title;
 
-    const validSrc =
-      p.src && !isRateLimitedOrInvalidImage(p.src)
-        ? p.src
-        : generateAiStoryImage(topicTitle, 'gallery', idx, storyEra).url;
+    const validSrc = imageOr(p.src);
 
     return {
       src: validSrc,

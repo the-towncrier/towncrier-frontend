@@ -12,7 +12,7 @@ export function ChapterVertical({ story }: TemplateProps) {
         {story.short}
       </p>
       <div className="relative flex flex-1 flex-col justify-between overflow-hidden px-6 py-10 md:px-14">
-        <img src={story.gallery[3]} alt="" className="bw absolute right-0 top-0 h-full w-1/2 object-cover opacity-50" />
+        <img src={(story.gallery[3] ?? story.image)} alt="" className="bw absolute right-0 top-0 h-full w-1/2 object-cover opacity-50" />
         <p className="relative font-mono text-xs text-bone/60">02 — {story.period}</p>
         <div className="relative max-w-2xl">
           <h2 className="font-tight text-5xl font-extrabold leading-[0.95] tracking-[-0.05em] md:text-7xl">{ch.title}</h2>

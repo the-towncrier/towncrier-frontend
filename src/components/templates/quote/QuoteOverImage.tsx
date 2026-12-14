@@ -8,7 +8,7 @@ export function QuoteOverImage({ story }: TemplateProps) {
   const q = story.quote;
   return (
     <figure className="relative flex min-h-[560px] w-full items-end overflow-hidden bg-ink text-bone">
-      <img src={story.gallery[1]} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      <img src={(story.gallery[1] ?? story.image)} alt="" className="absolute inset-0 h-full w-full object-cover" />
       <div className="absolute inset-0 bg-ink/65" />
       <div className="relative px-6 pb-14 md:px-14 md:pb-20">
         <div className={`mb-6 h-1 w-20 ${a.bg}`} />
