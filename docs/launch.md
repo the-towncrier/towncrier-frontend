@@ -6,10 +6,14 @@ Plan: backend on Google Cloud Run in `europe-west3` (decision 0006 in `towncrier
 
 ## Before launch
 
-- [ ] Phases 3 (Money) and 4 (AI Studio) of the audit are done, or deliberately left for after launch.
-- [ ] Everything in [known-gaps.md](known-gaps.md) that must not go live is fixed.
-- [ ] Decide whether newsletters need a postal address in the footer (the US CAN-SPAM Act expects one). The made-up address was removed on 2026-12-08; a NIPOST P.O. box is the cheap option. If you add one, put it in the email templates on both sides.
-- [ ] Rotate every secret that was used on Staging or on a laptop: Django secret key, Brevo API and SMTP keys, the webhook secret, Paystack keys, Gemini, Groq and Unsplash keys.
+- [x] Phases 3 (Money) and 4 (AI Studio) of the audit are done, or deliberately left for after launch. (Both done, 2026-12-14.)
+- [ ] Everything in [pre-launch.md](pre-launch.md) is cleared: the app runs locally with no obvious bugs or breaks.
+- [ ] Production gets its own secrets, so a leak from a laptop or Staging cannot reach production, and either side can be revoked without breaking the other (the leaked Resend key, N1, is the precedent).
+  - **Must be new:** `DJANGO_SECRET_KEY`, the production-branch `DATABASE_URL`, `ANYMAIL_WEBHOOK_SECRET` (it sits inside the webhook URLs Brevo stores, which have pointed at tunnels), `PAYSTACK_LIVE_SECRET_KEY` (a live key should not be in a laptop `.env`; it is there today).
+  - **New if they were ever exposed** (committed, pasted into a chat or ticket, screen-shared), otherwise your call; a separate production key is still the safer default where the provider allows several keys: `BREVO_API_KEY`, `BREVO_SMTP_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `UNSPLASH_ACCESS_KEY`, `OPENVERSE_CLIENT_SECRET` (with the production app's id), `EUROPEANA_API_KEY` (a project key anyway).
+  - Not needed in production: `PAYSTACK_TEST_SECRET_KEY`, `TEST_DATABASE_URL`, `SUPER_ADMIN_PASSWORD` (only for seeding; `SUPER_ADMIN_EMAIL` is still needed for `seed_super_admin`).
+  - Elsewhere: the Brevo SMTP key set in Neon Auth on the production branch, the Google OAuth client secret in Neon Auth, `SENTRY_AUTH_TOKEN` (Vercel, build only), and the Cloud Tasks service account.
+  - Not secrets: the `VITE_*` values (`VITE_PAYSTACK_PUBLIC_KEY`, `VITE_NEON_AUTH_URL`, `VITE_API_BASE_URL`, `VITE_SENTRY_DSN`) end up in the public JavaScript by design. They only need the live values.
 
 ## Database (Neon)
 
@@ -38,10 +42,10 @@ Plan: backend on Google Cloud Run in `europe-west3` (decision 0006 in `towncrier
   - [ ] Create the queue in `europe-west3`, with a few retries and backoff, so a Paystack outage retries the task: `gcloud tasks queues create <queue> --location=europe-west3 --max-attempts=10 --min-backoff=60s`
   - [ ] Create a service account for it. Give the Cloud Run runtime account `roles/cloudtasks.enqueuer` on the queue and `roles/iam.serviceAccountUser` on that service account.
   - [ ] Set `CLOUD_TASKS_PROJECT`, `CLOUD_TASKS_QUEUE` and `CLOUD_TASKS_SERVICE_ACCOUNT` (and `CLOUD_TASKS_LOCATION` if not `europe-west3`). `API_URL` must be the public origin, because Cloud Tasks sends it as the token audience.
-  - [ ] Test it: fail a charge on a test subscription, check the task appears in the queue with a time 4 days ahead, then run it from the console and see the subscription become cancelled. Calling the endpoint with any other token must return 401.
-  - [ ] Story jobs take up to about 3 minutes: keep the Cloud Run request timeout at 300 s or more. Start a story in the Studio and check it finishes; calling `POST /api/tasks/run-story-generation/` with any other token must return 401.
+  - [ ] Story jobs take up to about 3 minutes: keep the Cloud Run request timeout at 300 s or more.
+  - Testing the queue is done after launch, see [post-launch.md](post-launch.md).
 - [ ] Story job sweeper: run `manage.py run_story_generations` (without `--watch`) as a Cloud Run job every 5 minutes. It refunds jobs stuck for 10 minutes and runs any job Cloud Tasks missed.
-- [ ] Europeana: request a project API key (the personal key is for development only) and set it before launch.
+- [ ] Europeana: request a project API key and set it (the personal key in the local `.env` is for development only).
 - [ ] Email queue: run `manage.py send_queued_emails` (without `--watch`) as a Cloud Run job every minute from Cloud Scheduler. Without it, newsletters never leave the queue.
 
 ## Frontend (Vercel)
@@ -66,15 +70,9 @@ Plan: backend on Google Cloud Run in `europe-west3` (decision 0006 in `towncrier
 ## Payments (Paystack)
 
 - [ ] Live keys in place (see above).
-- [ ] Paystack webhook (`/api/payments/paystack/webhook/`) set in the Paystack dashboard, once for test mode and once for live. Send a test event and check it is stored as `processed`.
-- [ ] A real test-mode token purchase: pay, check the balance rises once, replay the webhook and check it does not rise again.
-- [ ] A real test-mode monthly gift: check the plan appears in Paystack, the subscription turns `active`, and the cancel link in the thank-you email stops it.
-- [ ] A failed monthly charge (Paystack test card) starts the grace period; check the Cloud Task fires after 4 days and the subscription ends.
-- [ ] A monthly gift's second charge (renewal) after the first: a new `Payment` is linked to the subscription and the donor is not charged twice for one cycle.
-- [ ] In the admin screen, refund a payment and cancel a subscription; check a refund Paystack refuses shows its message and changes nothing.
-- [ ] One real low-value payment, then a refund, end to end.
+- [ ] Paystack webhook (`/api/payments/paystack/webhook/`) set in the Paystack dashboard for live mode.
 
-Phase 3 was clicked through in test mode on 2026-12-07 with hand-signed webhooks. The unchecked items above are what that run did not cover; details in `towncrier-backend/docs/port/status.md` under "Not verified".
+Everything else about Paystack is tested on production after launch, with real money: see [post-launch.md](post-launch.md).
 
 ## Monitoring (Sentry)
 
