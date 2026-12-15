@@ -12,6 +12,26 @@ const isRoute = (t: TemplateEntry) =>
   t.id.includes('route') || t.name.toLowerCase().includes('route') || ['journey', 'transit', 'directions'].includes(t.id);
 const MAP_GAMES = ['place-match', 'map-pin'];
 
+// Game layouts that read story fields the server writes only when it has them; without the field they crash.
+const GAME_NEEDS: Record<string, 'guess' | 'words'> = {
+  'guess-number': 'guess',
+  hangman: 'words',
+  scramble: 'words',
+  decoder: 'words',
+  'fill-blank': 'words',
+  'word-search': 'words',
+};
+
+/** The layouts this story has the material to fill. The picker, the editor's menu and its rotate button all use it. */
+export function usableTemplates(story: AiStory, sectionId: SectionId, pool: TemplateEntry[]): TemplateEntry[] {
+  if (sectionId !== 'game') return pool;
+  const fitting = pool.filter((t) => {
+    const needs = GAME_NEEDS[t.id];
+    return !needs || (needs === 'guess' ? Boolean(story.guess) : Boolean(story.words?.length));
+  });
+  return fitting.length ? fitting : pool;
+}
+
 export function hasGenuineJourney(story: AiStory): boolean {
   const [first, second] = story.places || [];
   return Boolean(first?.name && second?.name && first.name.toLowerCase().trim() !== second.name.toLowerCase().trim());
@@ -55,19 +75,15 @@ export function pickTemplate(
   sectionId: SectionId,
   pool: TemplateEntry[],
   storyKey: string,
-  { hasJourney, hasGuess = false, preferredId }: { hasJourney: boolean; hasGuess?: boolean; preferredId?: string }
+  { hasJourney, story, preferredId }: { hasJourney: boolean; story: AiStory; preferredId?: string }
 ): TemplateEntry | undefined {
-  let candidates = pool;
+  let candidates = usableTemplates(story, sectionId, pool);
   if (sectionId === 'map') {
     const fitting = pool.filter((t) => isRoute(t) === hasJourney);
     if (fitting.length) candidates = fitting;
   }
   if (sectionId === 'game' && !hasJourney) {
-    const fitting = pool.filter((t) => !MAP_GAMES.includes(t.id));
-    if (fitting.length) candidates = fitting;
-  }
-  if (sectionId === 'game' && !hasGuess) {
-    const fitting = candidates.filter((t) => t.id !== 'guess-number');
+    const fitting = candidates.filter((t) => !MAP_GAMES.includes(t.id));
     if (fitting.length) candidates = fitting;
   }
   const preferred = preferredId && candidates.find((t) => t.id === preferredId);

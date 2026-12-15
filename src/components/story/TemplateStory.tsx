@@ -149,7 +149,7 @@ export function TemplateStory({ story, plan }: TemplateStoryProps) {
           try {
             const entry = pickTemplate(sectionId, await sectionMeta.load(), storySlug, {
               hasJourney: hasGenuineJourney,
-              hasGuess: Boolean(story.guess),
+              story,
               preferredId: sectionId === 'media' ? 'video-poster' : activePlan.templateChoice?.[sectionId],
             });
             return entry ? { sectionId, entry } : null;

@@ -24,7 +24,7 @@ import {
   Music,
 } from 'lucide-react';
 import { AiStory, AiStoryPerson, AiStoryPhoto, SectionId, TemplateEntry } from '../../types/aiStory';
-import { fallbackSequence, hasGenuineJourney, pickTemplate, StoryPlan } from '../../utils/storyLayout';
+import { fallbackSequence, hasGenuineJourney, pickTemplate, StoryPlan, usableTemplates } from '../../utils/storyLayout';
 import { startStoryJob, waitForStoryJob } from '../../lib/storyJobs';
 import { getLiveStoryAndScript } from '../../lib/data';
 import { userMessage } from '../../lib/api';
@@ -378,13 +378,13 @@ export function TemplateStoryEditor({
   const displayedTemplate = (sectionId: SectionId, list: TemplateEntry[]) =>
     pickTemplate(sectionId, list, story.slug, {
       hasJourney: hasGenuineJourney(aiStory),
-      hasGuess: Boolean(aiStory.guess),
+      story: aiStory,
       preferredId: sectionId === 'media' ? 'video-poster' : plan.templateChoice?.[sectionId],
     });
 
   // Rotate / cycle through available template variants for a section
   const handleRotateTemplate = (sectionId: SectionId) => {
-    const list = templateMap[sectionId] || [];
+    const list = usableTemplates(aiStory, sectionId, templateMap[sectionId] || []);
     if (list.length <= 1) return;
     const currentId = displayedTemplate(sectionId, list)?.id || list[0].id;
     const currentIdx = list.findIndex((t) => t.id === currentId);
@@ -860,7 +860,7 @@ export function TemplateStoryEditor({
           <div className="space-y-10">
             {(plan?.sequence || []).map((sectionId, idx) => {
               const meta = templateSections.find((s) => s.id === sectionId);
-              const templates = templateMap[sectionId] || [];
+              const templates = usableTemplates(aiStory, sectionId, templateMap[sectionId] || []);
               const activeEntry = displayedTemplate(sectionId, templates);
               const Component = activeEntry?.Component;
 
