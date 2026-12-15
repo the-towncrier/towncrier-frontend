@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { CheckIcon, LinkIcon } from 'lucide-react';
 import { TemplateProps } from '../../../types/aiStory';
+import { SITE_URL } from '../../../lib/site';
 
 /** The story's link, ready to copy. Nothing else. */
 export function EndingCopyLink({ story }: TemplateProps) {
-  const origin = typeof window !== 'undefined' ? window.location.origin.replace(/^https?:\/\//, '') : 'towncrier.ng';
+  const origin = typeof window !== 'undefined' ? window.location.origin.replace(/^https?:\/\//, '') : SITE_URL.replace(/^https?:\/\//, '');
   const displayUrl = `${origin}/story/${(story as any).slug || story.id}`;
   const fullUrl = `https://${displayUrl}`;
   const [copied, setCopied] = useState(false);

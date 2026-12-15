@@ -1,5 +1,6 @@
 import { apiRequest, userMessage } from './api';
 import { MERGE_TAGS } from './emailMerge';
+import { SITE_URL } from './site';
 
 export { MERGE_TAGS } from './emailMerge';
 export interface EmailAttachment {
@@ -150,7 +151,7 @@ function resolveImageUrl(imgUrl?: string): string {
   const origin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
-      : 'https://towncrier.ng';
+      : SITE_URL;
   return `${origin}${imgUrl.startsWith('/') ? '' : '/'}${imgUrl}`;
 }
 
@@ -809,7 +810,7 @@ export async function sendAdminInviteEmail(data: {
 }): Promise<{ success: boolean; error?: string }> {
   const dashboardUrl = typeof window !== 'undefined'
     ? `${window.location.origin}/admin/login`
-    : 'https://towncrier.ng/admin/login';
+    : `${SITE_URL}/admin/login`;
 
   const html = escaped(generateAdminInviteHtml)({
     name: data.name,

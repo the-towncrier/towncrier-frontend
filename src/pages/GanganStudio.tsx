@@ -20,6 +20,7 @@ import {
 } from '../lib/data';
 import { Story } from '../types/story';
 import { useSound } from '../contexts/SoundContext';
+import { SITE_URL } from '../lib/site';
 import {
   ArrowRightIcon,
   BookOpenIcon,
@@ -1126,7 +1127,7 @@ function StoryBrandCard({
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
           </div>
           <span className="font-mono text-[9px] text-stone truncate max-w-[130px]">
-            towncrier.ng/{storyRecord.slug}
+            {SITE_URL.replace(/^https?:\/\//, '')}/story/{storyRecord.slug}
           </span>
           <div className="w-6" />
         </div>

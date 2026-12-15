@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { CheckIcon, LinkIcon } from 'lucide-react';
 import { TemplateProps } from '../../../types/aiStory';
+import { SITE_URL } from '../../../lib/site';
 
 /** A ready-made share card plus one-tap share targets. */
 export function EndingShare({ story }: TemplateProps) {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://towncrier.ng';
+  const origin = typeof window !== 'undefined' ? window.location.origin : SITE_URL;
   const shareUrl = `${origin}/story/${(story as any).slug || story.id}`;
   const [copied, setCopied] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
