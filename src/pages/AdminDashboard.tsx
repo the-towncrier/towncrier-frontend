@@ -1415,7 +1415,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
 
       <main className="mx-auto max-w-7xl px-3 sm:px-6 md:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8">
         {/* KPI Summaries - Horizontally scrollable on mobile */}
-        <section className="flex sm:grid sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-4 overflow-x-auto no-scrollbar pb-1.5 sm:pb-0 -mx-3 px-3 sm:mx-0 sm:px-0">
+        <section className="flex sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 overflow-x-auto no-scrollbar pb-1.5 sm:pb-0 -mx-3 px-3 sm:mx-0 sm:px-0">
           <div className="min-w-[160px] sm:min-w-0 flex-1 shrink-0 rounded-[18px] sm:rounded-[24px] bg-white/[0.04] border border-white/[0.08] p-3.5 sm:p-5">
             <div className="flex items-center justify-between text-canvas/60">
               <span className="text-[10px] sm:text-xs font-mono uppercase tracking-wider">Total Raised</span>
@@ -1463,18 +1463,6 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
               {requests.length}
             </p>
             <p className="mt-1 text-[10px] sm:text-xs text-canvas/50 truncate">{pendingRequestsCount} awaiting review</p>
-          </div>
-
-          <div className="min-w-[160px] sm:min-w-0 flex-1 shrink-0 col-span-2 sm:col-span-1 rounded-[18px] sm:rounded-[24px] bg-white/[0.04] border border-white/[0.08] p-3.5 sm:p-5">
-            <div className="flex items-center justify-between text-canvas/60">
-              <span className="text-[10px] sm:text-xs font-mono uppercase tracking-wider">Status</span>
-              <ShieldCheckIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-emerald-400" />
-            </div>
-            <div className="mt-2 sm:mt-3 flex items-center gap-2">
-              <span className="h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="font-tight text-base sm:text-xl font-bold text-canvas">Online</span>
-            </div>
-            <p className="mt-1 text-[10px] sm:text-xs text-canvas/50 truncate">Email sending and inbox on</p>
           </div>
         </section>
 
