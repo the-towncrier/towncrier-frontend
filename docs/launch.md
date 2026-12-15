@@ -32,7 +32,7 @@ Plan: backend on Google Cloud Run in `europe-west3` (decision 0006 in `towncrier
   - [ ] `CORS_ALLOWED_ORIGINS` with the real frontend origins
   - [ ] `SITE_URL=https://thetowncrier.fyi` and `API_URL` = the public backend origin (used in one-click unsubscribe links)
   - [ ] `DATABASE_URL` (pooled) and `NEON_AUTH_URL` / `NEON_AUTH_JWKS_URL` for the production branch
-  - [ ] `DB_CONN_MAX_AGE` (the admin dashboard is slow without it: every request opens a new database connection)
+  - [ ] `DB_CONN_MAX_AGE` defaults to 60, so leave it unset. Check the Neon pooler's connection limit against the Cloud Run maximum instances and concurrency, since each instance now keeps connections open for up to a minute
   - [ ] `BREVO_API_KEY`, `BREVO_SENDER_NAME`, `BREVO_SENDER_EMAIL`, `ANYMAIL_WEBHOOK_SECRET`, `EMAIL_DAILY_ALERT_THRESHOLD`
   - [ ] `GEMINI_API_KEY`, `GROQ_API_KEY`, `UNSPLASH_ACCESS_KEY`
   - [ ] `OPENVERSE_CLIENT_ID`, `OPENVERSE_CLIENT_SECRET` from the production Openverse app ("The Towncrier Stories", info@), not the dev one
@@ -84,7 +84,7 @@ Everything else about Paystack is tested on production after launch, with real m
 
 - [ ] Media on a CDN with cache headers (audit H21); lazy-loaded routes (audit H20).
 - [ ] Remove the committed `public/sitemap.xml` so the dynamic sitemap is served (audit M16).
-- [ ] Real domains everywhere: no `towncrier.ng` links left (audit M7).
+- [ ] Real domains everywhere. `src` has no `towncrier.ng` left (2026-12-14); check Brevo, Paystack and the Google and Neon Auth consoles for old addresses (audit M7).
 
 ## After launch
 
