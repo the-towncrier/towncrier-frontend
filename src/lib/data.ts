@@ -416,6 +416,13 @@ export async function setUserStoryStatusInDb(
   newsletter?: { subject: string; html: string; template_id: string; template_name: string }
 ): Promise<boolean> {
   try {
+    await apiRequest(`/api/user-stories/${segment(slug)}/`, { method: 'PATCH', body: json({ status, newsletter }) });
+  } catch (e) {
+    console.error('Story status update failed:', e);
+    return false;
+  }
+
+  try {
     const raw = localStorage.getItem(LS_USER_STORIES);
     if (raw) {
       let list: UserStoryRecord[] = JSON.parse(raw);
@@ -423,14 +430,7 @@ export async function setUserStoryStatusInDb(
       localStorage.setItem(LS_USER_STORIES, JSON.stringify(list));
     }
   } catch {}
-
-  try {
-    await apiRequest(`/api/user-stories/${segment(slug)}/`, { method: 'PATCH', body: json({ status, newsletter }) });
-    return true;
-  } catch (e) {
-    console.error('Story status update failed:', e);
-    return false;
-  }
+  return true;
 }
 
 export async function publishUserStoryInDb(slug: string): Promise<boolean> {
@@ -438,6 +438,13 @@ export async function publishUserStoryInDb(slug: string): Promise<boolean> {
 }
 
 export async function deleteUserStoryFromDb(slug: string): Promise<boolean> {
+  try {
+    await apiRequest(`/api/user-stories/${segment(slug)}/`, { method: 'DELETE' });
+  } catch (e) {
+    console.error('Story delete failed:', e);
+    return false;
+  }
+
   try {
     const rawDeleted = localStorage.getItem('towncrier_deleted_story_slugs');
     const deletedList: string[] = rawDeleted ? JSON.parse(rawDeleted) : [];
@@ -453,14 +460,7 @@ export async function deleteUserStoryFromDb(slug: string): Promise<boolean> {
       localStorage.setItem(LS_USER_STORIES, JSON.stringify(list));
     }
   } catch {}
-
-  try {
-    await apiRequest(`/api/user-stories/${segment(slug)}/`, { method: 'DELETE' });
-    return true;
-  } catch (e) {
-    console.error('Story delete failed:', e);
-    return false;
-  }
+  return true;
 }
 
 export interface AdminUserProfile {
@@ -794,12 +794,12 @@ export async function appendInboxReply(
 }
 
 export async function deleteInboxMessage(id: string): Promise<boolean> {
-  saveLocal(
-    LS_INBOX,
-    getLocal<InboxMessage>(LS_INBOX).filter((m) => m.id !== id)
-  );
   try {
     await apiRequest(`/api/inbox/${segment(id)}/`, { method: 'DELETE' });
+    saveLocal(
+      LS_INBOX,
+      getLocal<InboxMessage>(LS_INBOX).filter((m) => m.id !== id)
+    );
     return true;
   } catch {
     return false;

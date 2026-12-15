@@ -426,6 +426,12 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
     }
   };
 
+  // The toast shows a copyFeedback sentence starting "We couldn't" in red.
+  const showError = (message: string) => {
+    setCopyFeedback(message);
+    setTimeout(() => setCopyFeedback(null), 5000);
+  };
+
   const handleAdjustTokens = async (userId: string, newBalance: number) => {
     setTokenAdjustLoading(true);
     try {
@@ -438,6 +444,8 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
         if (selectedUserForDetail && selectedUserForDetail.id === userId) {
           setSelectedUserForDetail((prev) => (prev ? { ...prev, token_balance: newBalance } : null));
         }
+      } else {
+        showError("We couldn't change that token balance. Nothing was changed.");
       }
     } finally {
       setTokenAdjustLoading(false);
@@ -682,6 +690,8 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
           const remaining = inboxMessages.filter((m) => m.id !== msgId);
           setSelectedInboxId(remaining[0]?.id || null);
         }
+      } else {
+        showError("We couldn't delete that message. Please try again.");
       }
     } finally {
       setInboxActionLoading(null);
@@ -1021,16 +1031,6 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
     }
   };
 
-  const handleToggleStoryStatus = (slug: string, currentStatus: 'published' | 'in-research') => {
-    const nextStatus = currentStatus === 'published' ? 'in-research' : 'published';
-    const updated = updateStoryStatusLocal(slug, nextStatus);
-    setStoriesList(updated);
-    const target = updated.find((s) => s.slug === slug);
-    if (target) {
-      syncEditorialStoryToDb(target, nextStatus).catch(() => {});
-    }
-  };
-
   const handleConfirmPublishEditorialStory = async () => {
     if (!publishConfirmStory) return;
     setIsPublishingLiveStory(true);
@@ -1054,7 +1054,8 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
           })
         : undefined;
       if (!(await publishEditorialStory(publishedTarget, newsletter))) {
-        setPublishFeedbackMsg(`We couldn't publish "${targetStory.title}". Nothing was emailed. Please try again.`);
+        setStoriesList(updateStoryStatusLocal(targetStory.slug, 'in-research'));
+        showError(`We couldn't publish "${targetStory.title}". Nothing was emailed. Please try again.`);
         return;
       }
 
@@ -1094,12 +1095,14 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
       setTimeout(() => setPublishFeedbackMsg(null), 6000);
     } catch (err) {
       console.error('Error publishing story live:', err);
+      if (publishConfirmStory) setStoriesList(updateStoryStatusLocal(publishConfirmStory.slug, 'in-research'));
+      showError("We couldn't publish that story. Nothing was emailed. Please try again.");
     } finally {
       setIsPublishingLiveStory(false);
     }
   };
 
-  const handleCreateStory = () => {
+  const handleCreateStory = async () => {
     if (!stTitle.trim()) return;
     const slug = stSlug.trim() || stTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     const newStory: Story = {
@@ -1123,9 +1126,11 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
       published: 'Just now',
     };
     (newStory as any).isEditorial = true;
-    const updated = addCustomStory(newStory);
-    setStoriesList(updated);
-    syncEditorialStoryToDb(newStory, newStory.status).catch(() => {});
+    if (!(await syncEditorialStoryToDb(newStory, newStory.status))) {
+      showError(`We couldn't save "${stTitle}". Nothing was added. Please try again.`);
+      return;
+    }
+    setStoriesList(addCustomStory(newStory));
     setShowAddStoryModal(false);
     setStTitle('');
     setStSlug('');
@@ -1134,10 +1139,12 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
     setStImage('');
   };
 
-  const handleDeleteCustomStory = (slug: string) => {
-    const updated = deleteCustomStory(slug);
-    setStoriesList(updated);
-    deleteUserStoryFromDb(slug).catch(() => {});
+  const handleDeleteCustomStory = async (slug: string) => {
+    if (!(await deleteUserStoryFromDb(slug))) {
+      showError("We couldn't delete that story. Nothing was removed.");
+      return;
+    }
+    setStoriesList(deleteCustomStory(slug));
   };
 
   // User stories handlers
@@ -1145,7 +1152,10 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
     const nextStatus = currentStatus === 'published' ? 'draft' : 'published';
     setUserStoryActionLoading(slug);
     try {
-      await setUserStoryStatusInDb(slug, nextStatus);
+      if (!(await setUserStoryStatusInDb(slug, nextStatus))) {
+        showError(`We couldn't ${nextStatus === 'published' ? 'publish' : 'unpublish'} that story. Nothing was changed.`);
+        return;
+      }
       updateStoryStatusLocal(slug, nextStatus === 'published' ? 'published' : 'in-research');
       setUserStories((prev) =>
         prev.map((s) => (s.slug === slug ? { ...s, status: nextStatus, updated_at: new Date().toISOString() } : s))
@@ -1153,6 +1163,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
       setStoriesList(getAllStories());
     } catch (e) {
       console.error('Failed to toggle user story status', e);
+      showError("We couldn't change that story. Please try again.");
     } finally {
       setUserStoryActionLoading(null);
     }
@@ -1161,12 +1172,16 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
   const handleDeleteUserStory = async (slug: string) => {
     setUserStoryActionLoading(slug);
     try {
-      await deleteUserStoryFromDb(slug);
+      if (!(await deleteUserStoryFromDb(slug))) {
+        showError("We couldn't delete that story. Nothing was removed.");
+        return;
+      }
       deleteCustomStory(slug);
       setUserStories((prev) => prev.filter((s) => s.slug !== slug));
       setStoriesList(getAllStories());
     } catch (e) {
       console.error('Failed to delete user story', e);
+      showError("We couldn't delete that story. Please try again.");
     } finally {
       setUserStoryActionLoading(null);
     }
