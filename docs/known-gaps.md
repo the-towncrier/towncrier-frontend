@@ -8,7 +8,6 @@ Things that are wrong or missing right now and are not part of an audit phase. E
 - **Admin editor Regenerate.** The button runs the same server job as the Studio, and it type-checks and its job tests pass, but nobody has clicked it in the browser. Fix: sign in as an admin, regenerate a published story and a draft, and check the published one stays published.
 
 **Small bugs**
-- **"Guess the number" in the editor's layout picker.** The automatic picker skips this game when a story has no number to guess, but the editor's manual picker still lists it, and picking it breaks that section. The server never saves a number. Fix: hide it in the editor too when the story has none, or make the game draw nothing without one.
 
 **Quality, for the later AI pass**
 - **Portraits are patchy.** People often get no real portrait and show the silhouette (the Queen Amina story had none for either person; FESTAC 77 had 2 of 3). Fix: look for portraits with a better search (the person's name plus their role or era). Europeana is a photo source now (2026-12-14) but returns little for single people.
