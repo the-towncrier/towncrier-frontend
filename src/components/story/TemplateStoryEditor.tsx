@@ -23,6 +23,7 @@ import {
   Mail,
   Music,
 } from 'lucide-react';
+import { MediaUploadButton } from '../admin/MediaUploadButton';
 import { AiStory, AiStoryPerson, AiStoryPhoto, SectionId, TemplateEntry } from '../../types/aiStory';
 import { fallbackSequence, hasGenuineJourney, pickTemplate, StoryPlan, usableTemplates } from '../../utils/storyLayout';
 import { startStoryJob, waitForStoryJob } from '../../lib/storyJobs';
@@ -155,6 +156,7 @@ export function TemplateStoryEditor({
   const [gallerySlotIndex, setGallerySlotIndex] = useState<number>(0);
   const [personIndex, setPersonIndex] = useState<number>(0);
   const [customImageUrl, setCustomImageUrl] = useState('');
+  const [isUploading, setIsUploading] = useState(false);
   const [videoUrlInput, setVideoUrlInput] = useState(aiStory.videoUrl || aiStory.media?.videoUrl || '');
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [isPublishing, setIsPublishing] = useState(false);
@@ -1110,6 +1112,7 @@ export function TemplateStoryEditor({
                   onChange={(e) => setVideoUrlInput(e.target.value)}
                   className="mt-1.5 w-full rounded-xl bg-black/40 border border-white/20 px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-crier"
                 />
+                <MediaUploadButton kind="video" onUploaded={setVideoUrlInput} onBusyChange={setIsUploading} />
               </div>
 
               <div className="rounded-xl bg-white/5 p-3 text-xs text-white/60">
@@ -1135,7 +1138,8 @@ export function TemplateStoryEditor({
 
               <button
                 onClick={handleSaveVideo}
-                className="rounded-full bg-amber-400 hover:bg-amber-500 px-5 py-2 text-xs font-bold text-[#0a0d16]"
+                disabled={isUploading}
+                className="disabled:opacity-50 rounded-full bg-amber-400 hover:bg-amber-500 px-5 py-2 text-xs font-bold text-[#0a0d16]"
               >
                 Apply Setting
               </button>
@@ -1270,6 +1274,7 @@ export function TemplateStoryEditor({
                   onChange={(e) => setCustomImageUrl(e.target.value)}
                   className="mt-1.5 w-full rounded-xl bg-black/40 border border-white/20 px-3.5 py-2.5 text-xs font-mono text-white placeholder-white/30 focus:outline-none focus:border-crier"
                 />
+                <MediaUploadButton kind="image" onUploaded={setCustomImageUrl} onBusyChange={setIsUploading} />
               </div>
 
               <div>
@@ -1303,7 +1308,8 @@ export function TemplateStoryEditor({
               </button>
               <button
                 onClick={() => handleApplyCustomImage()}
-                className="rounded-full bg-crier hover:bg-crier/90 px-5 py-2 text-xs font-bold text-white shadow"
+                disabled={isUploading}
+                className="disabled:opacity-50 rounded-full bg-crier hover:bg-crier/90 px-5 py-2 text-xs font-bold text-white shadow"
               >
                 Apply Image
               </button>

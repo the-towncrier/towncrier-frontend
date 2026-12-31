@@ -1,6 +1,12 @@
 {
   "headers": [
     {
+      "source": "/uploads/(.*)",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
       "source": "/Videos/(.*)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=604800" },
@@ -38,6 +44,10 @@
   ],
   "rewrites": [
     {
+      "source": "/uploads/:path*",
+      "destination": "https://br-silent-bonus-bg3aahlv.storage.c-9.eu-central-1.aws.neon.tech/media/uploads/:path*"
+    },
+    {
       "source": "/Videos/:path*",
       "destination": "https://br-silent-bonus-bg3aahlv.storage.c-9.eu-central-1.aws.neon.tech/media/Videos/:path*"
     },
@@ -72,7 +82,7 @@
       "destination": "/api/og"
     },
     {
-      "source": "/((?!api/|og-preview\\.jpg|sitemap\\.xml|robots\\.txt|favicon\\.ico|favicon\\.png|images/|Videos/|assets/).*)",
+      "source": "/((?!api/|og-preview\\.jpg|sitemap\\.xml|robots\\.txt|favicon\\.ico|favicon\\.png|images/|Videos/|uploads/|assets/).*)",
       "destination": "/index.html"
     }
   ]

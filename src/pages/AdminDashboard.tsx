@@ -53,6 +53,7 @@ import {
 } from '../lib/email';
 import { Story, StoryStatus } from '../types/story';
 import { ALL_SOUNDSCAPES, SoundscapeId, getRandomSoundscape } from '../utils/soundscapes';
+import { MediaUploadButton } from '../components/admin/MediaUploadButton';
 import { TemplateStoryEditor } from '../components/story/TemplateStoryEditor';
 import { startStoryJob, StoryJobInput, waitForStoryJob } from '../lib/storyJobs';
 import {
@@ -195,6 +196,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
   const [stCategory, setStCategory] = useState<string>('History, Culture');
   const [stRegion, setStRegion] = useState<string>('Nigeria');
   const [stImage, setStImage] = useState<string>('');
+  const [stUploading, setStUploading] = useState(false);
   const [stStatus, setStStatus] = useState<StoryStatus>('draft');
   const [stReadMinutes, setStReadMinutes] = useState<number>(15);
 
@@ -4816,6 +4818,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   placeholder="/images/stories/admin-placeholder.jpg"
                   className="w-full rounded-xl bg-white/10 px-4 py-2 text-xs text-canvas focus:outline-none focus:ring-1 focus:ring-crier"
                 />
+                <MediaUploadButton kind="image" onUploaded={setStImage} onBusyChange={setStUploading} />
                 <p className="mt-1 text-[11px] text-canvas/50">
                   Direct web image link (e.g. <span className="text-white/70">https://upload.wikimedia.org/...</span>) or local asset path (e.g. <span className="text-white/70">/images/stories/festac.jpg</span>).
                 </p>
@@ -4857,7 +4860,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
               <button
                 type="button"
                 onClick={handleCreateStory}
-                disabled={!stTitle.trim()}
+                disabled={!stTitle.trim() || stUploading}
                 className="rounded-full bg-crier hover:bg-crier/90 disabled:opacity-50 px-6 py-2.5 text-xs font-bold text-white transition-all shadow-lg text-center"
               >
                 Create Story
