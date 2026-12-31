@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { HeartIcon } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { TemplateProps } from '../../../types/aiStory';
 
 const AMOUNTS = ['₦2,000', '₦5,000', '₦10,000'];
@@ -20,12 +21,12 @@ export function EndingSupport({ story }: TemplateProps) {
           <button key={a} type="button" role="radio" aria-checked={amt === i} onClick={() => setAmt(i)} className={`h-14 flex-1 rounded-full font-tight text-lg font-bold transition-colors duration-150 ${amt === i ? 'bg-white text-crier' : 'bg-white/10 hover:bg-white/20'}`}>{a}</button>
           )}
         </div>
-        <a
-          href="/support"
+        <Link
+          to={`/support?amount=${AMOUNTS[amt].replace(/\D/g, '')}`}
           className="mt-4 inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-tc-sun font-tight text-lg font-bold text-ink hover:opacity-90 transition-opacity"
         >
           <HeartIcon className="h-5 w-5 text-ink" /> Support with {AMOUNTS[amt]}
-        </a>
+        </Link>
       </div>
     </section>);
 

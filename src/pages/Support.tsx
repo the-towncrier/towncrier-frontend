@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRightIcon, CheckIcon, HeartIcon, Loader2Icon, LockIcon, MailIcon, ShieldCheckIcon, UserCheckIcon, XIcon } from 'lucide-react';
 import { SiteHeader } from '../components/SiteHeader';
@@ -16,8 +17,12 @@ type State = 'idle' | 'processing';
 export function Support() {
   const { user } = useAuth();
   const [freq, setFreq] = useState<Freq>('once');
-  const [amount, setAmount] = useState<number>(donationTiers[1].amount);
-  const [custom, setCustom] = useState('');
+  // A story ending can pass the amount the reader picked there.
+  const [params] = useSearchParams();
+  const asked = Number(params.get('amount')) || 0;
+  const askedTier = donationTiers.some((t) => t.amount === asked);
+  const [amount, setAmount] = useState<number>(askedTier ? asked : donationTiers[1].amount);
+  const [custom, setCustom] = useState(asked > 0 && !askedTier ? String(asked) : '');
   const [email, setEmail] = useState(user?.email || '');
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [state, setState] = useState<State>('idle');
@@ -265,7 +270,7 @@ export function Support() {
             </div>
           </div>
 
-          <section className="mt-12 sm:mt-28 rounded-[28px] sm:rounded-[32px] bg-ink p-5 sm:p-8 text-canvas md:mt-40 md:p-14">
+          <section id="where-money-goes" className="scroll-mt-24 mt-12 sm:mt-28 rounded-[28px] sm:rounded-[32px] bg-ink p-5 sm:p-8 text-canvas md:mt-40 md:p-14">
             <h2 className="font-tight text-2xl sm:text-3xl font-bold tracking-tight md:text-4xl">Where every ₦100 goes</h2>
             <div className="mt-8 flex h-14 overflow-hidden rounded-2xl">
               {fundingAllocation.map((f, i) => (

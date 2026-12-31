@@ -69,7 +69,7 @@ export function SiteFooter() {
                 l: [
                   ['/request', 'Request a story'],
                   ['/support', 'Support us'],
-                  ['/support', 'Where money goes'],
+                  ['/support#where-money-goes', 'Where money goes'],
                   ['/refund-policy', 'Refund Policy'],
                 ],
               },

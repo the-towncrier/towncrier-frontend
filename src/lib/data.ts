@@ -665,9 +665,23 @@ export async function getInboxMessages(): Promise<InboxMessage[]> {
   return (await apiRequest<any[]>('/api/inbox/')).map(normaliseInbox);
 }
 
+// A poll that overlaps a save may hold the old row, so it is thrown away.
+let inboxSaving = 0;
+let inboxSaves = 0;
+
+async function inboxWrite(id: string, init: RequestInit): Promise<void> {
+  inboxSaving++;
+  inboxSaves++;
+  try {
+    await apiRequest(`/api/inbox/${segment(id)}/`, init);
+  } finally {
+    inboxSaving--;
+  }
+}
+
 async function patchInbox(id: string, patch: Partial<InboxMessage>): Promise<boolean> {
   try {
-    await apiRequest(`/api/inbox/${segment(id)}/`, { method: 'PATCH', body: json(patch) });
+    await inboxWrite(id, { method: 'PATCH', body: json(patch) });
     return true;
   } catch {
     return false;
@@ -688,37 +702,28 @@ export async function appendInboxReply(
   reply: Omit<InboxReply, 'id' | 'sent_at'>
 ): Promise<InboxMessage> {
   // The server's copy may hold replies this page has not seen.
-  const existing = await apiRequest(`/api/inbox/${segment(message.id)}/`)
-    .then(normaliseInbox)
-    .catch(() => message);
+  const existing = normaliseInbox(await apiRequest(`/api/inbox/${segment(message.id)}/`));
   const replies = [...existing.replies, { ...reply, id: makeId(), sent_at: new Date().toISOString() }];
-  await patchInbox(message.id, { replies, status: 'replied' });
+  await inboxWrite(message.id, { method: 'PATCH', body: json({ replies, status: 'replied' }) });
   return { ...existing, replies, status: 'replied' };
 }
 
 export async function deleteInboxMessage(id: string): Promise<boolean> {
   try {
-    await apiRequest(`/api/inbox/${segment(id)}/`, { method: 'DELETE' });
+    await inboxWrite(id, { method: 'DELETE' });
     return true;
   } catch {
     return false;
   }
 }
 
-/** Polls for new inbox rows and reports each one once. Returns an unsubscribe function. */
-export function subscribeToInbox(onInsert: (msg: InboxMessage) => void): () => void {
-  const seen = new Set<string>();
-  let primed = false;
-
+/** Polls the inbox and hands over the whole list. Returns an unsubscribe function. */
+export function subscribeToInbox(onRows: (messages: InboxMessage[]) => void): () => void {
   const poll = async () => {
+    const savesBefore = inboxSaves;
     try {
-      const rows = await apiRequest<any[]>('/api/inbox/');
-      for (const row of [...rows].reverse()) {
-        if (seen.has(row.id)) continue;
-        seen.add(row.id);
-        if (primed) onInsert(normaliseInbox(row));
-      }
-      primed = true;
+      const messages = await getInboxMessages();
+      if (!inboxSaving && savesBefore === inboxSaves) onRows(messages);
     } catch {}
   };
 
@@ -844,39 +849,37 @@ export async function getLiveStoryAndScript(slug: string): Promise<{ story: any 
   try {
     const data = await apiRequest<any>(`/api/user-stories/${segment(slug)}/`);
 
-    if (!data.is_archived) {
-      const rawStory = data.content?.story;
-      const isEditorialStory =
-        Boolean(rawStory?.isEditorial) || rawStory?.isUserStory === false || data.author_name === 'Towncrier Editorial';
+    const rawStory = data.content?.story;
+    const isEditorialStory =
+      Boolean(rawStory?.isEditorial) || rawStory?.isUserStory === false || data.author_name === 'Towncrier Editorial';
 
-      const storyObj = rawStory
-        ? { ...rawStory }
-        : {
-            slug: data.slug,
-            title: data.title,
-            hook: data.prompt || data.title,
-            summary: data.prompt || data.title,
-            image: data.cover_image || '',
-            authorName: data.author_name || 'Storyteller',
-            authorAvatar: data.author_avatar,
-            authorId: data.author_id,
-            isUserStory: !isEditorialStory,
-            status: storyStatusOf(data, isEditorialStory),
-            readMinutes: 6,
-            categories: ['Community Archive'],
-            theme: { bg: '#0f131c', fg: '#f1f2f4', accent: '#9db4f0', muted: '#737c90', surface: '#161b26', onAccent: '#0f131c' },
-          };
+    const storyObj = rawStory
+      ? { ...rawStory }
+      : {
+          slug: data.slug,
+          title: data.title,
+          hook: data.prompt || data.title,
+          summary: data.prompt || data.title,
+          image: data.cover_image || '',
+          authorName: data.author_name || 'Storyteller',
+          authorAvatar: data.author_avatar,
+          authorId: data.author_id,
+          isUserStory: !isEditorialStory,
+          status: storyStatusOf(data, isEditorialStory),
+          readMinutes: 6,
+          categories: ['Community Archive'],
+          theme: { bg: '#0f131c', fg: '#f1f2f4', accent: '#9db4f0', muted: '#737c90', surface: '#161b26', onAccent: '#0f131c' },
+        };
 
-      storyObj.status = storyStatusOf(data, isEditorialStory);
-      storyObj.authorName = data.author_name || storyObj.authorName;
-      storyObj.authorAvatar = data.author_avatar || storyObj.authorAvatar;
-      storyObj.authorId = data.author_id || storyObj.authorId;
-      storyObj.isUserStory = !isEditorialStory;
-      storyObj.isEditorial = isEditorialStory;
+    storyObj.status = storyStatusOf(data, isEditorialStory);
+    storyObj.authorName = data.author_name || storyObj.authorName;
+    storyObj.authorAvatar = data.author_avatar || storyObj.authorAvatar;
+    storyObj.authorId = data.author_id || storyObj.authorId;
+    storyObj.isUserStory = !isEditorialStory;
+    storyObj.isEditorial = isEditorialStory;
 
-      const scriptObj = data.content?.script || null;
-      return { story: storyObj, script: scriptObj };
-    }
+    const scriptObj = data.content?.script || null;
+    return { story: storyObj, script: scriptObj };
   } catch (e) {
     if (!(e instanceof ApiError && e.status === 404)) {
       console.warn('Error fetching story:', e);
