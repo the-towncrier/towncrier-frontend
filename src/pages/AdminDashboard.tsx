@@ -881,9 +881,10 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
   };
 
   // KPIs
+  const keptDonations = useMemo(() => donations.filter((d) => d.status === 'completed'), [donations]);
   const totalDonationSum = useMemo(
-    () => donations.reduce((sum, d) => sum + (Number(d.amount) || 0), 0),
-    [donations]
+    () => keptDonations.reduce((sum, d) => sum + (Number(d.amount) || 0), 0),
+    [keptDonations]
   );
 
   const pendingRequestsCount = useMemo(
@@ -1469,7 +1470,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
             <p className="mt-2 sm:mt-3 font-tight text-xl sm:text-3xl font-bold tracking-tight text-canvas truncate">
               ₦{totalDonationSum.toLocaleString()}
             </p>
-            <p className="mt-1 text-[10px] sm:text-xs text-canvas/50 truncate">From {donations.length} recorded gifts</p>
+            <p className="mt-1 text-[10px] sm:text-xs text-canvas/50 truncate">From {keptDonations.length} gifts (refunds and cancellations left out)</p>
           </div>
 
           <div className="min-w-[160px] sm:min-w-0 flex-1 shrink-0 rounded-[18px] sm:rounded-[24px] bg-white/[0.04] border border-white/[0.08] p-3.5 sm:p-5">
