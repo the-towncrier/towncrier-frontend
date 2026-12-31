@@ -675,56 +675,6 @@ function normaliseInbox(row: any): InboxMessage {
   };
 }
 
-/** Admin helper: insert a realistic test reader correspondence. */
-export async function createInboxTestMessage(
-  type: InboxMessageType = 'direct_message'
-): Promise<{ success: boolean; id?: string; error?: string }> {
-  const id = makeId();
-  const testMsg: InboxMessage = {
-    id,
-    sender_name: type === 'email_reply' ? 'Chukwuma Obi' : 'Amina Bello',
-    sender_email: type === 'email_reply' ? 'chukwuma.obi@example.com' : 'amina.bello@bayero.edu.ng',
-    subject: type === 'email_reply' ? 'Re: The Night Freedom Arrived in Lagos' : 'Historical Archive Inquiry: Groundnut Pyramids',
-    content:
-      type === 'email_reply'
-        ? 'Thank you for this extraordinary newsletter dispatch. The archival soundscape made me feel like I was standing right there under the night sky in 1960.'
-        : 'Hello Towncrier editorial team, we recently cataloged a personal family archive of medium-format color photographs from 1958. Would your team be interested in featuring these oral accounts for an upcoming story?',
-    message_type: type,
-    source_context:
-      type === 'email_reply'
-        ? 'In response to newsletter dispatch: The Night Freedom Arrived'
-        : 'Direct correspondence sent to inbox@thetowncrier.fyi',
-    status: 'unread',
-    starred: true,
-    replies: [],
-    created_at: new Date().toISOString(),
-  };
-
-  const local = getLocal<InboxMessage>(LS_INBOX);
-  saveLocal(LS_INBOX, [testMsg, ...local]);
-
-  try {
-    await apiRequest('/api/inbox/', {
-      method: 'POST',
-      body: json({
-        id: testMsg.id,
-        sender_name: testMsg.sender_name,
-        sender_email: testMsg.sender_email,
-        subject: testMsg.subject,
-        content: testMsg.content,
-        message_type: testMsg.message_type,
-        source_context: testMsg.source_context,
-        status: 'unread',
-        starred: true,
-        replies: [],
-      }),
-    });
-    return { success: true, id: testMsg.id };
-  } catch (e: any) {
-    return { success: false, error: e?.message || 'Database insert failed' };
-  }
-}
-
 /** Admin: load inbox messages (purging any legacy mock seeds). */
 export async function getInboxMessages(): Promise<InboxMessage[]> {
   try {
