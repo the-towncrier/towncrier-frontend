@@ -34,6 +34,7 @@ export function TokenProvider({ children }: { children: ReactNode }) {
   const [unlocked, setUnlocked] = useState<Set<string>>(new Set());
   const [unlocksLoaded, setUnlocksLoaded] = useState(false);
   const [isTokenModalOpen, setIsTokenModalOpen] = useState(false);
+  const [unlockFailed, setUnlockFailed] = useState(false);
 
   const refreshTokens = useCallback(async () => {
     if (!user?.id) return;
@@ -63,6 +64,7 @@ export function TokenProvider({ children }: { children: ReactNode }) {
   const isUnlocked = (slug: string) => unlocked.has(slug);
 
   const unlockStory = async (slug: string): Promise<UnlockResult> => {
+    setUnlockFailed(false);
     try {
       const balance = await unlockStoryOnServer(slug);
       if (balance !== null) setTokens(balance);
@@ -74,6 +76,7 @@ export function TokenProvider({ children }: { children: ReactNode }) {
         return 'no_tokens';
       }
       console.error('Unlock failed:', e);
+      setUnlockFailed(true);
       return 'failed';
     }
   };
@@ -101,6 +104,12 @@ export function TokenProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+      {unlockFailed && (
+        <div role="alert" className="fixed inset-x-4 bottom-4 z-[60] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-ink px-4 py-3 text-sm text-white shadow-xl">
+          <span>We couldn't unlock that story. Please try again.</span>
+          <button type="button" onClick={() => setUnlockFailed(false)} aria-label="Dismiss">✕</button>
+        </div>
+      )}
       {isTokenModalOpen && !isUnlimited && <TokenPurchaseModal onClose={closeTokenModal} onPurchased={refreshTokens} />}
     </TokenContext.Provider>
   );

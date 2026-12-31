@@ -270,9 +270,10 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
     return () => window.removeEventListener('click', handleCloseAnyMenu);
   }, []);
 
+  // null means "keep what is on screen".
   const failedList = (what: string) => {
     showError(`We couldn't load ${what}. Reload the page to try again.`);
-    return [];
+    return null;
   };
 
   // Load initial data
@@ -296,9 +297,10 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
       setAdmins(adms);
       setUserStories(uStories);
       setStoriesList(getAllStories());
-      setInboxMessages(inboxes);
+      if (inboxes) setInboxMessages(inboxes);
       setAdminUsers(usersList);
-      setOutboxList(outboxRes);
+      if (outboxRes) setOutboxList(outboxRes);
+      if (!inboxes) return;
       if (inboxes.length > 0) {
         if (!selectedInboxId || !inboxes.some((m) => m.id === selectedInboxId)) {
           setSelectedInboxId(inboxes[0].id);
@@ -315,7 +317,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
 
   useEffect(() => {
     if (activeTab === 'outbox') {
-      getOutboxEmails().catch(() => failedList('the sent emails')).then(setOutboxList);
+      getOutboxEmails().then(setOutboxList).catch(() => failedList('the sent emails'));
     }
   }, [activeTab]);
 
@@ -325,9 +327,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
 
   // Realtime subscription for incoming reader dispatches & replies
   useEffect(() => {
-    const unsub = subscribeToInbox((newMsg) => {
-      setInboxMessages((prev) => [newMsg, ...prev.filter((m) => m.id !== newMsg.id)]);
-    });
+    const unsub = subscribeToInbox(setInboxMessages);
     return () => unsub();
   }, []);
 
@@ -675,13 +675,18 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
   };
 
   // Inbox Action Handlers
+  const undoInboxChange = (id: string, previous: Partial<InboxMessage>) => {
+    setInboxMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...previous } : m)));
+    showError("We couldn't save that change. Please try again.");
+  };
+
   const handleSelectMessage = async (msg: InboxMessage) => {
     setSelectedInboxId(msg.id);
     if (msg.status === 'unread') {
       setInboxMessages((prev) =>
         prev.map((m) => (m.id === msg.id ? { ...m, status: 'read' } : m))
       );
-      await setInboxStatus(msg.id, 'read');
+      if (!(await setInboxStatus(msg.id, 'read'))) undoInboxChange(msg.id, { status: 'unread' });
     }
   };
 
@@ -691,15 +696,16 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
     setInboxMessages((prev) =>
       prev.map((m) => (m.id === msgId ? { ...m, starred: nextVal } : m))
     );
-    await setInboxStarred(msgId, nextVal);
+    if (!(await setInboxStarred(msgId, nextVal))) undoInboxChange(msgId, { starred: currentStarred });
   };
 
   const handleToggleStatus = async (msgId: string, nextStatus: InboxStatus, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    const previous = inboxMessages.find((m) => m.id === msgId)?.status;
     setInboxMessages((prev) =>
       prev.map((m) => (m.id === msgId ? { ...m, status: nextStatus } : m))
     );
-    await setInboxStatus(msgId, nextStatus);
+    if (!(await setInboxStatus(msgId, nextStatus))) undoInboxChange(msgId, { status: previous });
   };
 
   const handleDeleteInbox = async (msgId: string) => {
@@ -977,7 +983,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
       const actionType = adminBillingModal.type === 'cancel_subscription' ? 'cancel_subscription' : 'refund';
 
       // A failed refund or cancellation stops here: nothing is marked refunded and no receipt is sent.
-      await apiRequest('/api/payments/billing-actions/', {
+      const billing = await apiRequest<{ gateway: string }>('/api/payments/billing-actions/', {
         method: 'POST',
         body: JSON.stringify({
           action: actionType,
@@ -986,6 +992,11 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
           note: billingReason || `Admin action: ${adminBillingModal.type}`,
         }),
       });
+
+      if (billing.gateway !== 'paystack_live') {
+        showError("We couldn't reach Paystack, so no money moved. Nothing was changed.");
+        return;
+      }
 
       let nextTokenBalance: number | undefined = undefined;
       const deduct = Math.max(0, Number(adminBillingModal.tokensToDeduct || 0));
@@ -5370,18 +5381,19 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
           storyRequests={requests}
           donations={donations}
           onSentReply={async (reply) => {
-            const updated = await appendInboxReply(replyTargetMessage, {
-              admin_name: adminEmail ? adminEmail.split('@')[0] : 'Towncrier Editor',
-              admin_email: adminEmail || 'editor@thetowncrier.fyi',
-              subject: reply.subject,
-              body_html: reply.body_html,
-              template_id: reply.template_id,
-            });
-            if (updated) {
-              setInboxMessages((prev) =>
-                prev.map((m) => (m.id === updated.id ? updated : m))
-              );
+            try {
+              const updated = await appendInboxReply(replyTargetMessage, {
+                admin_name: adminEmail ? adminEmail.split('@')[0] : 'Towncrier Editor',
+                admin_email: adminEmail || 'editor@thetowncrier.fyi',
+                subject: reply.subject,
+                body_html: reply.body_html,
+                template_id: reply.template_id,
+              });
+              setInboxMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
               setSelectedInboxId(updated.id);
+              return true;
+            } catch {
+              return false;
             }
           }}
         />

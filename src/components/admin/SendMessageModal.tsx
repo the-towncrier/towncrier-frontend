@@ -83,7 +83,8 @@ interface SendMessageModalProps {
   defaultCategory?: 'all' | 'newsletter' | 'story_request' | 'donation' | 'general' | 'inbox_reply' | 'users' | 'community_stories';
   availableRecipients?: Recipient[];
   replyToMessage?: ReplyToMessageContext | null;
-  onSentReply?: (reply: { subject: string; body_html: string; template_id: string }) => void;
+  /** Resolves false when the reply could not be recorded in the inbox. */
+  onSentReply?: (reply: { subject: string; body_html: string; template_id: string }) => Promise<boolean>;
   senderAdminName?: string;
   /** Real story requests and donations, so request and donation emails carry their actual details. */
   storyRequests?: StoryRequestRecord[];
@@ -640,8 +641,13 @@ export function SendMessageModal({
           setFeedback({ type: 'error', message: res.error || "We couldn't send this email. Please try again." });
           return;
         }
-        onSentReply?.({ subject, body_html: bodyHtml, template_id: selectedTemplateId });
-        setFeedback({ type: 'success', message: `Reply sent to ${recipientEmail}. It's saved in the Inbox thread.` });
+        const recorded = (await onSentReply?.({ subject, body_html: bodyHtml, template_id: selectedTemplateId })) ?? true;
+        setFeedback({
+          type: 'success',
+          message: recorded
+            ? `Reply sent to ${recipientEmail}. It's saved in the Inbox thread.`
+            : `Reply sent to ${recipientEmail}, but it isn't saved in the Inbox thread. Don't send it again.`,
+        });
         setTimeout(() => onClose(), 2000);
         return;
       }

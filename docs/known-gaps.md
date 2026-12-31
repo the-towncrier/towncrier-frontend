@@ -4,7 +4,7 @@ Things that are wrong or missing right now and are not part of an audit phase. E
 
 ## Story unlocks
 
-- **A paid unlock is lost with the story.** If the author unpublishes or deletes a community story, readers who paid a token for it can no longer read it and get no token back. Found 2026-12-31. Fix needs a product decision: keep it readable for those readers, or refund the token.
+- **A paid unlock is lost when the story is deleted.** Readers who paid a token for it can no longer read it and get no token back. Unpublished and archived stories stay readable to them. Found 2026-12-31; left for after launch. Fix needs a product decision: keep a copy for those readers, or refund the token.
 
 ## AI Studio (found at the end of Phase 4)
 
