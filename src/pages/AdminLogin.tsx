@@ -38,7 +38,7 @@ export function AdminLogin() {
           <p className="mt-5 text-sm text-stone">Checking your session…</p>
         ) : !user ? (
           <>
-            <p className="mt-5 text-sm text-stone">Sign in with your Towncrier account to open the admin console.</p>
+            <p className="mt-5 text-sm text-stone">Sign in with your Towncrier account to open the admin console. Invited as an admin? Use the link in your invite email to set your password.</p>
             <button
               type="button"
               onClick={() => openAuthModal('signin')}

@@ -6,7 +6,7 @@ export function HeroPlaceMap({ story }: TemplateProps) {
   return (
     <section className="grid w-full gap-10 bg-white px-6 py-14 text-ink md:grid-cols-12 md:px-14 md:py-20">
       <div className="md:col-span-5 md:self-center">
-        <p className="font-mono text-xs text-crier">{story.kicker} · {story.coords}</p>
+        <p className="font-mono text-xs text-crier">{[story.kicker, story.coords].filter(Boolean).join(' · ')}</p>
         <h1 className="mt-4 font-tight text-5xl font-extrabold leading-[1] tracking-[-0.05em] md:text-6xl">{story.title}</h1>
         <p className="mt-6 text-lg leading-relaxed text-ink/75">{story.hook}</p>
       </div>

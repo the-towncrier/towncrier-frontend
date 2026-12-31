@@ -11,7 +11,7 @@ export class ApiError extends Error {
 export const OFFLINE_MESSAGE = "We couldn't connect. Check your internet connection and try again.";
 
 // Server messages that are already written for people; everything else gets a plain message by status.
-const READABLE_CODES = new Set(['admin_exists', 'story_forbidden', 'invalid_unsubscribe_link', 'invalid_cancel_link']);
+const READABLE_CODES = new Set(['admin_exists', 'story_forbidden', 'invalid_unsubscribe_link', 'invalid_cancel_link', 'invite_not_found', 'invite_expired', 'invite_used', 'account_exists']);
 
 function waitText(retryAfter: string | null): string {
   const seconds = Number(retryAfter);

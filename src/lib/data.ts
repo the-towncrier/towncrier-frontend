@@ -1,3 +1,4 @@
+import type { StoryStatus } from '../types/story';
 import { ApiError, apiRequest, userMessage } from './api';
 
 export type AdminRole = 'super_admin' | 'admin';
@@ -8,6 +9,8 @@ export interface AdminUser {
   name: string;
   role: AdminRole;
   created_at: string;
+  /** null for admins who were never invited (the first super admin). */
+  invite_status?: 'pending' | 'expired' | 'accepted' | null;
 }
 
 export interface Subscriber {
@@ -46,26 +49,6 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const json = (value: unknown) => JSON.stringify(value);
 const segment = (value: string) => encodeURIComponent(value);
 const errorMessage = userMessage;
-
-function getLocal<T>(key: string): T[] {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) {
-      return [];
-    }
-    return JSON.parse(raw);
-  } catch {
-    return [];
-  }
-}
-
-function saveLocal<T>(key: string, items: T[]) {
-  try {
-    localStorage.setItem(key, JSON.stringify(items));
-  } catch (e) {
-    console.error('LocalStorage save failed', e);
-  }
-}
 
 // ---------------- NEWSLETTER ----------------
 export async function addSubscriber(email: string): Promise<{ success: boolean; error?: string }> {
@@ -164,6 +147,18 @@ export async function addAdmin(
   }
 }
 
+export function resendAdminInvite(id: string): Promise<AdminUser> {
+  return apiRequest<AdminUser>(`/api/admins/${segment(id)}/invite/`, { method: 'POST' });
+}
+
+export function getAdminInvite(token: string): Promise<{ email: string; name: string; role: AdminRole }> {
+  return apiRequest(`/api/admin-invites/${segment(token)}/`);
+}
+
+export function acceptAdminInvite(token: string, password: string): Promise<{ email: string }> {
+  return apiRequest(`/api/admin-invites/${segment(token)}/accept/`, { method: 'POST', body: json({ password }) });
+}
+
 export async function updateAdminRole(id: string, role: AdminRole): Promise<boolean> {
   try {
     await apiRequest(`/api/admins/${segment(id)}/`, { method: 'PATCH', body: json({ role }) });
@@ -189,6 +184,8 @@ export interface UserStoryRecord {
   slug: string;
   title: string;
   status: 'draft' | 'published';
+  /** Only your own (editorial) stories can be announced as coming soon. */
+  comingSoon?: boolean;
   author_name: string;
   author_avatar?: string;
   story_data: any;
@@ -225,6 +222,7 @@ export async function saveUserStoryToDb(storyRecord: UserStoryRecord): Promise<{
         author_avatar: storyRecord.author_avatar ?? null,
         cover_image: storyRecord.story_data?.image || null,
         is_published: storyRecord.status === 'published',
+        is_coming_soon: Boolean(storyRecord.comingSoon),
         is_archived: false,
         content: {
           story: storyRecord.story_data,
@@ -316,10 +314,9 @@ export async function getUserStoriesFromDb(userId?: string): Promise<UserStoryRe
  * or Requested Stories) to `user_stories` so status changes and Studio drafts/publishes
  * are visible across browsers & devices.
  */
-export async function syncEditorialStoryToDb(story: any, statusOverride?: 'published' | 'in-research'): Promise<boolean> {
+export async function syncEditorialStoryToDb(story: any, statusOverride?: StoryStatus): Promise<boolean> {
   if (!story || !story.slug) return false;
-  const effectiveStatus: 'published' | 'in-research' =
-    statusOverride || (story.status === 'published' ? 'published' : 'in-research');
+  const effectiveStatus: StoryStatus = statusOverride || story.status || 'draft';
 
   const editorialStoryPayload = {
     ...story,
@@ -333,6 +330,7 @@ export async function syncEditorialStoryToDb(story: any, statusOverride?: 'publi
     slug: story.slug,
     title: story.title || story.slug,
     status: effectiveStatus === 'published' ? 'published' : 'draft',
+    comingSoon: effectiveStatus === 'in-research',
     author_name: story.authorName || 'Towncrier Editorial',
     author_avatar: story.authorAvatar,
     story_data: editorialStoryPayload,
@@ -340,6 +338,12 @@ export async function syncEditorialStoryToDb(story: any, statusOverride?: 'publi
   });
 
   return success;
+}
+
+/** Only your own stories can be announced as coming soon; a reader's unpublished story is always a draft. */
+function storyStatusOf(row: { is_published: boolean; is_coming_soon?: boolean }, isEditorial = true): StoryStatus {
+  if (row.is_published) return 'published';
+  return isEditorial && row.is_coming_soon ? 'in-research' : 'draft';
 }
 
 /**
@@ -355,7 +359,7 @@ export async function hydrateEditorialStoriesFromDb(): Promise<boolean> {
     const deletedSet = new Set<string>(rawDeleted ? JSON.parse(rawDeleted) : []);
 
     const rawOverrides = localStorage.getItem('towncrier_story_status_overrides');
-    const overrides: Record<string, 'published' | 'in-research'> = rawOverrides ? JSON.parse(rawOverrides) : {};
+    const overrides: Record<string, StoryStatus> = rawOverrides ? JSON.parse(rawOverrides) : {};
 
     const rawCustom = localStorage.getItem('towncrier_custom_stories');
     const customList: any[] = rawCustom ? JSON.parse(rawCustom) : [];
@@ -378,7 +382,7 @@ export async function hydrateEditorialStoriesFromDb(): Promise<boolean> {
         Boolean(storyObj?.isEditorial) || storyObj?.isUserStory === false || row.author_name === 'Towncrier Editorial';
 
       if (isEditorialRow) {
-        const mappedStatus: 'published' | 'in-research' = row.is_published ? 'published' : 'in-research';
+        const mappedStatus = storyStatusOf(row);
         overrides[row.slug] = mappedStatus;
 
         if (storyObj && typeof storyObj === 'object') {
@@ -396,6 +400,11 @@ export async function hydrateEditorialStoriesFromDb(): Promise<boolean> {
       }
     }
 
+    // A story that went back to draft is no longer sent to visitors, so forget what an earlier visit saved.
+    const served = new Set(data.map((row) => row?.slug));
+    for (const [slug, story] of customMap) if (story.isEditorial && !served.has(slug)) customMap.delete(slug);
+    for (const slug of Object.keys(overrides)) if (!served.has(slug)) delete overrides[slug];
+
     localStorage.setItem('towncrier_deleted_story_slugs', JSON.stringify(Array.from(deletedSet)));
     localStorage.setItem('towncrier_story_status_overrides', JSON.stringify(overrides));
     localStorage.setItem('towncrier_custom_stories', JSON.stringify(Array.from(customMap.values())));
@@ -412,25 +421,29 @@ export async function hydrateEditorialStoriesFromDb(): Promise<boolean> {
  */
 export async function setUserStoryStatusInDb(
   slug: string,
-  status: 'draft' | 'published',
+  status: 'draft' | 'coming-soon' | 'published',
   newsletter?: { subject: string; html: string; template_id: string; template_name: string }
 ): Promise<boolean> {
   try {
-    const raw = localStorage.getItem(LS_USER_STORIES);
-    if (raw) {
-      let list: UserStoryRecord[] = JSON.parse(raw);
-      list = list.map((s) => (s.slug === slug ? { ...s, status, updated_at: new Date().toISOString() } : s));
-      localStorage.setItem(LS_USER_STORIES, JSON.stringify(list));
-    }
-  } catch {}
-
-  try {
     await apiRequest(`/api/user-stories/${segment(slug)}/`, { method: 'PATCH', body: json({ status, newsletter }) });
-    return true;
   } catch (e) {
     console.error('Story status update failed:', e);
     return false;
   }
+
+  try {
+    const raw = localStorage.getItem(LS_USER_STORIES);
+    if (raw) {
+      let list: UserStoryRecord[] = JSON.parse(raw);
+      list = list.map((s) =>
+        s.slug === slug
+          ? { ...s, status: status === 'published' ? 'published' : 'draft', comingSoon: status === 'coming-soon', updated_at: new Date().toISOString() }
+          : s
+      );
+      localStorage.setItem(LS_USER_STORIES, JSON.stringify(list));
+    }
+  } catch {}
+  return true;
 }
 
 export async function publishUserStoryInDb(slug: string): Promise<boolean> {
@@ -438,6 +451,13 @@ export async function publishUserStoryInDb(slug: string): Promise<boolean> {
 }
 
 export async function deleteUserStoryFromDb(slug: string): Promise<boolean> {
+  try {
+    await apiRequest(`/api/user-stories/${segment(slug)}/`, { method: 'DELETE' });
+  } catch (e) {
+    console.error('Story delete failed:', e);
+    return false;
+  }
+
   try {
     const rawDeleted = localStorage.getItem('towncrier_deleted_story_slugs');
     const deletedList: string[] = rawDeleted ? JSON.parse(rawDeleted) : [];
@@ -453,14 +473,7 @@ export async function deleteUserStoryFromDb(slug: string): Promise<boolean> {
       localStorage.setItem(LS_USER_STORIES, JSON.stringify(list));
     }
   } catch {}
-
-  try {
-    await apiRequest(`/api/user-stories/${segment(slug)}/`, { method: 'DELETE' });
-    return true;
-  } catch (e) {
-    console.error('Story delete failed:', e);
-    return false;
-  }
+  return true;
 }
 
 export interface AdminUserProfile {
@@ -615,7 +628,12 @@ export interface InboxMessage {
   created_at: string;
 }
 
-const LS_INBOX = 'towncrier_inbox_messages';
+// Older builds copied readers' mail into this browser; clear what they left.
+try {
+  localStorage.removeItem('towncrier_inbox_messages');
+  localStorage.removeItem('towncrier_outbox_emails');
+} catch {}
+
 const INBOX_POLL_INTERVAL_MS = 15_000;
 
 function makeId(): string {
@@ -642,95 +660,12 @@ function normaliseInbox(row: any): InboxMessage {
   };
 }
 
-/** Admin helper: insert a realistic test reader correspondence. */
-export async function createInboxTestMessage(
-  type: InboxMessageType = 'direct_message'
-): Promise<{ success: boolean; id?: string; error?: string }> {
-  const id = makeId();
-  const testMsg: InboxMessage = {
-    id,
-    sender_name: type === 'email_reply' ? 'Chukwuma Obi' : 'Amina Bello',
-    sender_email: type === 'email_reply' ? 'chukwuma.obi@example.com' : 'amina.bello@bayero.edu.ng',
-    subject: type === 'email_reply' ? 'Re: The Night Freedom Arrived in Lagos' : 'Historical Archive Inquiry: Groundnut Pyramids',
-    content:
-      type === 'email_reply'
-        ? 'Thank you for this extraordinary newsletter dispatch. The archival soundscape made me feel like I was standing right there under the night sky in 1960.'
-        : 'Hello Towncrier editorial team, we recently cataloged a personal family archive of medium-format color photographs from 1958. Would your team be interested in featuring these oral accounts for an upcoming story?',
-    message_type: type,
-    source_context:
-      type === 'email_reply'
-        ? 'In response to newsletter dispatch: The Night Freedom Arrived'
-        : 'Direct correspondence sent to inbox@thetowncrier.fyi',
-    status: 'unread',
-    starred: true,
-    replies: [],
-    created_at: new Date().toISOString(),
-  };
-
-  const local = getLocal<InboxMessage>(LS_INBOX);
-  saveLocal(LS_INBOX, [testMsg, ...local]);
-
-  try {
-    await apiRequest('/api/inbox/', {
-      method: 'POST',
-      body: json({
-        id: testMsg.id,
-        sender_name: testMsg.sender_name,
-        sender_email: testMsg.sender_email,
-        subject: testMsg.subject,
-        content: testMsg.content,
-        message_type: testMsg.message_type,
-        source_context: testMsg.source_context,
-        status: 'unread',
-        starred: true,
-        replies: [],
-      }),
-    });
-    return { success: true, id: testMsg.id };
-  } catch (e: any) {
-    return { success: false, error: e?.message || 'Database insert failed' };
-  }
-}
-
-/** Admin: load inbox messages (purging any legacy mock seeds). */
+/** Admin: load inbox messages. */
 export async function getInboxMessages(): Promise<InboxMessage[]> {
-  try {
-    const raw = localStorage.getItem(LS_INBOX);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        const cleaned = parsed.filter((m: any) => m && m.id && !m.id.startsWith('seed-msg-') && !m.id.startsWith('mock-'));
-        localStorage.setItem(LS_INBOX, JSON.stringify(cleaned));
-      }
-    }
-  } catch {
-    // ignore local storage errors
-  }
-
-  try {
-    const data = await apiRequest<any[]>('/api/inbox/');
-    const real = data
-      .filter((m: any) => m && m.id && !m.id.startsWith('seed-msg-') && !m.id.startsWith('mock-'))
-      .map(normaliseInbox);
-    saveLocal(LS_INBOX, real);
-    return real;
-  } catch (e) {
-    console.warn('getInboxMessages error:', e);
-  }
-
-  return getLocal<InboxMessage>(LS_INBOX)
-    .filter((m) => m && m.id && !m.id.startsWith('seed-msg-') && !m.id.startsWith('mock-'))
-    .map(normaliseInbox);
+  return (await apiRequest<any[]>('/api/inbox/')).map(normaliseInbox);
 }
 
 async function patchInbox(id: string, patch: Partial<InboxMessage>): Promise<boolean> {
-  const local = getLocal<InboxMessage>(LS_INBOX);
-  if (local.some((m) => m.id === id)) {
-    saveLocal(
-      LS_INBOX,
-      local.map((m) => (m.id === id ? { ...m, ...patch } : m))
-    );
-  }
   try {
     await apiRequest(`/api/inbox/${segment(id)}/`, { method: 'PATCH', body: json(patch) });
     return true;
@@ -749,55 +684,19 @@ export function setInboxStarred(id: string, starred: boolean) {
 
 /** Admin: log a sent reply against the conversation and mark it replied. */
 export async function appendInboxReply(
-  messageOrId: InboxMessage | string,
+  message: InboxMessage,
   reply: Omit<InboxReply, 'id' | 'sent_at'>
-): Promise<InboxMessage | null> {
-  const id = typeof messageOrId === 'string' ? messageOrId : messageOrId.id;
-  const currentMessages = getLocal<InboxMessage>(LS_INBOX);
-  let existing = currentMessages.find((m) => m.id === id);
-
-  if (!existing && typeof messageOrId !== 'string') {
-    existing = messageOrId;
-  }
-
-  // If not found locally, fetch the latest message to preserve any existing replies
-  if (!existing) {
-    try {
-      existing = normaliseInbox(await apiRequest(`/api/inbox/${segment(id)}/`));
-    } catch (e) {
-      console.warn('Could not fetch message for reply append:', e);
-    }
-  }
-
-  const existingReplies = Array.isArray(existing?.replies) ? existing!.replies : [];
-  const full: InboxReply = { ...reply, id: makeId(), sent_at: new Date().toISOString() };
-  const updatedReplies = [...existingReplies, full];
-
-  await patchInbox(id, { replies: updatedReplies, status: 'replied' });
-
-  const updatedMessage: InboxMessage = existing
-    ? { ...existing, replies: updatedReplies, status: 'replied' }
-    : {
-        id,
-        sender_name: 'Reader',
-        sender_email: '',
-        subject: reply.subject,
-        content: '',
-        message_type: 'email_reply',
-        status: 'replied',
-        starred: false,
-        replies: updatedReplies,
-        created_at: new Date().toISOString(),
-      };
-
-  return updatedMessage;
+): Promise<InboxMessage> {
+  // The server's copy may hold replies this page has not seen.
+  const existing = await apiRequest(`/api/inbox/${segment(message.id)}/`)
+    .then(normaliseInbox)
+    .catch(() => message);
+  const replies = [...existing.replies, { ...reply, id: makeId(), sent_at: new Date().toISOString() }];
+  await patchInbox(message.id, { replies, status: 'replied' });
+  return { ...existing, replies, status: 'replied' };
 }
 
 export async function deleteInboxMessage(id: string): Promise<boolean> {
-  saveLocal(
-    LS_INBOX,
-    getLocal<InboxMessage>(LS_INBOX).filter((m) => m.id !== id)
-  );
   try {
     await apiRequest(`/api/inbox/${segment(id)}/`, { method: 'DELETE' });
     return true;
@@ -910,7 +809,6 @@ export function parseEmailReply(raw?: string): { replyBody: string; quotedChain:
 }
 
 export async function clearAllInboxMessages(): Promise<boolean> {
-  saveLocal(LS_INBOX, []);
   try {
     await apiRequest('/api/inbox/', { method: 'DELETE' });
     return true;
@@ -920,7 +818,6 @@ export async function clearAllInboxMessages(): Promise<boolean> {
 }
 
 export async function clearAllOutboxEmails(): Promise<boolean> {
-  saveLocal(LS_OUTBOX, []);
   try {
     await apiRequest('/api/outbox/', { method: 'DELETE' });
     return true;
@@ -929,43 +826,11 @@ export async function clearAllOutboxEmails(): Promise<boolean> {
   }
 }
 
-const LS_OUTBOX = 'towncrier_outbox_emails';
-
 export async function getOutboxEmails(): Promise<OutboxEmailRecord[]> {
-  // Purge any cached seed/mock entries from local storage
-  try {
-    const raw = localStorage.getItem(LS_OUTBOX);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        const cleaned = parsed.filter(
-          (m) => m && m.id && !m.id.startsWith('mock-') && !m.id.startsWith('seed-') && !m.id.startsWith('test-')
-        );
-        localStorage.setItem(LS_OUTBOX, JSON.stringify(cleaned));
-      }
-    }
-  } catch {}
-
-  try {
-    const data = await apiRequest<OutboxEmailRecord[]>('/api/outbox/');
-    saveLocal(LS_OUTBOX, data);
-    return data;
-  } catch (e) {
-    console.warn('getOutboxEmails error:', e);
-  }
-
-  return getLocal<OutboxEmailRecord>(LS_OUTBOX).filter(
-    (m) => m && m.id && !m.id.startsWith('mock-') && !m.id.startsWith('seed-') && !m.id.startsWith('test-')
-  );
+  return apiRequest<OutboxEmailRecord[]>('/api/outbox/');
 }
 
 export async function deleteOutboxEmail(id: string): Promise<boolean> {
-  saveLocal(
-    LS_OUTBOX,
-    getLocal<OutboxEmailRecord>(LS_OUTBOX).filter((m) => m.id !== id)
-  );
-
-  if (!UUID_REGEX.test(id)) return true;
   try {
     await apiRequest(`/api/outbox/${segment(id)}/`, { method: 'DELETE' });
     return true;
@@ -996,13 +861,13 @@ export async function getLiveStoryAndScript(slug: string): Promise<{ story: any 
             authorAvatar: data.author_avatar,
             authorId: data.author_id,
             isUserStory: !isEditorialStory,
-            status: data.is_published ? 'published' : isEditorialStory ? 'in-research' : 'draft',
+            status: storyStatusOf(data, isEditorialStory),
             readMinutes: 6,
             categories: ['Community Archive'],
             theme: { bg: '#0f131c', fg: '#f1f2f4', accent: '#9db4f0', muted: '#737c90', surface: '#161b26', onAccent: '#0f131c' },
           };
 
-      storyObj.status = data.is_published ? 'published' : isEditorialStory ? 'in-research' : 'draft';
+      storyObj.status = storyStatusOf(data, isEditorialStory);
       storyObj.authorName = data.author_name || storyObj.authorName;
       storyObj.authorAvatar = data.author_avatar || storyObj.authorAvatar;
       storyObj.authorId = data.author_id || storyObj.authorId;

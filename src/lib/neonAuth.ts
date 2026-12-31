@@ -29,6 +29,7 @@ const AUTH_MESSAGES: Record<string, string> = {
   OTP_EXPIRED: 'That code has expired. Ask for a new one below.',
   TOO_MANY_ATTEMPTS: 'Too many tries. Ask for a new code and try again.',
   SESSION_EXPIRED: 'You were signed out. Please sign in again.',
+  INVALID_TOKEN: 'This reset link has expired or was already used. Ask for a new one from the sign-in box.',
 };
 
 function friendlyAuthMessage(status: number, code?: string): string {
@@ -110,6 +111,11 @@ export async function signInWithGoogle(callbackURL: string): Promise<void> {
 
 export async function requestPasswordReset(email: string, redirectTo: string): Promise<void> {
   await authRequest('/request-password-reset', { method: 'POST', body: JSON.stringify({ email, redirectTo }) });
+}
+
+/** Sets a new password from the token in the emailed reset link. It does not sign anyone in. */
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  await authRequest('/reset-password', { method: 'POST', body: JSON.stringify({ token, newPassword }) });
 }
 
 export async function signOut(): Promise<void> {

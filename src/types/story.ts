@@ -1,6 +1,7 @@
 export type Category = 'History' | 'People' | 'Culture' | 'Places' | 'Events' | 'Weird';
 
-export type StoryStatus = 'published' | 'in-research';
+/** Draft is private to admins. In-research is the public "Coming soon" teaser. */
+export type StoryStatus = 'draft' | 'in-research' | 'published';
 
 export interface StoryTheme {
   bg: string;

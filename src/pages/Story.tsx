@@ -99,6 +99,10 @@ export function StoryPage() {
   const [publishFailed, setPublishFailed] = useState(false);
   const [publishedSuccess, setPublishedSuccess] = useState(false);
 
+  // The server sends only a teaser of a locked story, so ask again when who's reading or what they unlocked changes.
+  const accessKey = `${slug}|${user?.id}|${isUnlocked(slug)}`;
+  const [loadedKey, setLoadedKey] = useState('');
+
   // Silently sync from the backend / local archive in background
   // If we already have a cached story, don't block the UI — update quietly
   useEffect(() => {
@@ -127,7 +131,10 @@ export function StoryPage() {
           setActiveScript(storyScripts[slug] || getCustomScript(slug) || null);
         }
       } finally {
-        if (isMounted) setIsLoadingLive(false);
+        if (isMounted) {
+          setIsLoadingLive(false);
+          setLoadedKey(accessKey);
+        }
       }
     }
     loadStory();
@@ -135,13 +142,15 @@ export function StoryPage() {
       isMounted = false;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug]);
+  }, [accessKey]);
 
-  if ((isLoadingLive && !story) || (story?.isUserStory && !tokensReady)) {
+  if ((isLoadingLive && !story) || (story?.isUserStory && (!tokensReady || loadedKey !== accessKey))) {
     return <StoryLoader />;
   }
 
-  if (!story) {
+  // A draft is private: only a signed-in admin using the dashboard's preview link can open it.
+  const isAdminPreview = adminRole !== null && new URLSearchParams(location.search).get('preview') === 'true';
+  if (!story || (!story.isUserStory && story.status === 'draft' && !isAdminPreview)) {
     return (
       <main className="flex min-h-screen w-full flex-col items-center justify-center bg-canvas px-5 text-center text-ink">
         <TowncrierMark className="h-16 w-16 text-crier" />

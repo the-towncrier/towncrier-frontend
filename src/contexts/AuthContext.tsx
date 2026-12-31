@@ -338,7 +338,7 @@ function AuthModal({
     setErrorMsg('');
     setSuccessMsg('');
     try {
-      await neonAuth.requestPasswordReset(email.trim(), `${window.location.origin}/studio`);
+      await neonAuth.requestPasswordReset(email.trim(), `${window.location.origin}/reset-password`);
       setSuccessMsg(`If there's an account for ${email}, we've sent it a link to reset your password. Check your inbox, and your spam folder just in case.`);
       setForgotCooldown(60);
     } catch (err: any) {
