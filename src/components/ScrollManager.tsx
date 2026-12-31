@@ -160,7 +160,7 @@ export function ScrollManager() {
           timer = window.setTimeout(() => toHash(n - 1), 50);
         }
       };
-      toHash(20);
+      toHash(100); // up to 5 s: the page may still be downloading
       return () => clearTimeout(timer);
     }
 
