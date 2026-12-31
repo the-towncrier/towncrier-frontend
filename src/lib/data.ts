@@ -1,3 +1,4 @@
+import type { StoryStatus } from '../types/story';
 import { ApiError, apiRequest, userMessage } from './api';
 
 export type AdminRole = 'super_admin' | 'admin';
@@ -189,6 +190,8 @@ export interface UserStoryRecord {
   slug: string;
   title: string;
   status: 'draft' | 'published';
+  /** Only your own (editorial) stories can be announced as coming soon. */
+  comingSoon?: boolean;
   author_name: string;
   author_avatar?: string;
   story_data: any;
@@ -225,6 +228,7 @@ export async function saveUserStoryToDb(storyRecord: UserStoryRecord): Promise<{
         author_avatar: storyRecord.author_avatar ?? null,
         cover_image: storyRecord.story_data?.image || null,
         is_published: storyRecord.status === 'published',
+        is_coming_soon: Boolean(storyRecord.comingSoon),
         is_archived: false,
         content: {
           story: storyRecord.story_data,
@@ -316,10 +320,9 @@ export async function getUserStoriesFromDb(userId?: string): Promise<UserStoryRe
  * or Requested Stories) to `user_stories` so status changes and Studio drafts/publishes
  * are visible across browsers & devices.
  */
-export async function syncEditorialStoryToDb(story: any, statusOverride?: 'published' | 'in-research'): Promise<boolean> {
+export async function syncEditorialStoryToDb(story: any, statusOverride?: StoryStatus): Promise<boolean> {
   if (!story || !story.slug) return false;
-  const effectiveStatus: 'published' | 'in-research' =
-    statusOverride || (story.status === 'published' ? 'published' : 'in-research');
+  const effectiveStatus: StoryStatus = statusOverride || story.status || 'draft';
 
   const editorialStoryPayload = {
     ...story,
@@ -333,6 +336,7 @@ export async function syncEditorialStoryToDb(story: any, statusOverride?: 'publi
     slug: story.slug,
     title: story.title || story.slug,
     status: effectiveStatus === 'published' ? 'published' : 'draft',
+    comingSoon: effectiveStatus === 'in-research',
     author_name: story.authorName || 'Towncrier Editorial',
     author_avatar: story.authorAvatar,
     story_data: editorialStoryPayload,
@@ -340,6 +344,12 @@ export async function syncEditorialStoryToDb(story: any, statusOverride?: 'publi
   });
 
   return success;
+}
+
+/** Only your own stories can be announced as coming soon; a reader's unpublished story is always a draft. */
+function storyStatusOf(row: { is_published: boolean; is_coming_soon?: boolean }, isEditorial = true): StoryStatus {
+  if (row.is_published) return 'published';
+  return isEditorial && row.is_coming_soon ? 'in-research' : 'draft';
 }
 
 /**
@@ -355,7 +365,7 @@ export async function hydrateEditorialStoriesFromDb(): Promise<boolean> {
     const deletedSet = new Set<string>(rawDeleted ? JSON.parse(rawDeleted) : []);
 
     const rawOverrides = localStorage.getItem('towncrier_story_status_overrides');
-    const overrides: Record<string, 'published' | 'in-research'> = rawOverrides ? JSON.parse(rawOverrides) : {};
+    const overrides: Record<string, StoryStatus> = rawOverrides ? JSON.parse(rawOverrides) : {};
 
     const rawCustom = localStorage.getItem('towncrier_custom_stories');
     const customList: any[] = rawCustom ? JSON.parse(rawCustom) : [];
@@ -378,7 +388,7 @@ export async function hydrateEditorialStoriesFromDb(): Promise<boolean> {
         Boolean(storyObj?.isEditorial) || storyObj?.isUserStory === false || row.author_name === 'Towncrier Editorial';
 
       if (isEditorialRow) {
-        const mappedStatus: 'published' | 'in-research' = row.is_published ? 'published' : 'in-research';
+        const mappedStatus = storyStatusOf(row);
         overrides[row.slug] = mappedStatus;
 
         if (storyObj && typeof storyObj === 'object') {
@@ -396,6 +406,11 @@ export async function hydrateEditorialStoriesFromDb(): Promise<boolean> {
       }
     }
 
+    // A story that went back to draft is no longer sent to visitors, so forget what an earlier visit saved.
+    const served = new Set(data.map((row) => row?.slug));
+    for (const [slug, story] of customMap) if (story.isEditorial && !served.has(slug)) customMap.delete(slug);
+    for (const slug of Object.keys(overrides)) if (!served.has(slug)) delete overrides[slug];
+
     localStorage.setItem('towncrier_deleted_story_slugs', JSON.stringify(Array.from(deletedSet)));
     localStorage.setItem('towncrier_story_status_overrides', JSON.stringify(overrides));
     localStorage.setItem('towncrier_custom_stories', JSON.stringify(Array.from(customMap.values())));
@@ -412,7 +427,7 @@ export async function hydrateEditorialStoriesFromDb(): Promise<boolean> {
  */
 export async function setUserStoryStatusInDb(
   slug: string,
-  status: 'draft' | 'published',
+  status: 'draft' | 'coming-soon' | 'published',
   newsletter?: { subject: string; html: string; template_id: string; template_name: string }
 ): Promise<boolean> {
   try {
@@ -426,7 +441,11 @@ export async function setUserStoryStatusInDb(
     const raw = localStorage.getItem(LS_USER_STORIES);
     if (raw) {
       let list: UserStoryRecord[] = JSON.parse(raw);
-      list = list.map((s) => (s.slug === slug ? { ...s, status, updated_at: new Date().toISOString() } : s));
+      list = list.map((s) =>
+        s.slug === slug
+          ? { ...s, status: status === 'published' ? 'published' : 'draft', comingSoon: status === 'coming-soon', updated_at: new Date().toISOString() }
+          : s
+      );
       localStorage.setItem(LS_USER_STORIES, JSON.stringify(list));
     }
   } catch {}
@@ -996,13 +1015,13 @@ export async function getLiveStoryAndScript(slug: string): Promise<{ story: any 
             authorAvatar: data.author_avatar,
             authorId: data.author_id,
             isUserStory: !isEditorialStory,
-            status: data.is_published ? 'published' : isEditorialStory ? 'in-research' : 'draft',
+            status: storyStatusOf(data, isEditorialStory),
             readMinutes: 6,
             categories: ['Community Archive'],
             theme: { bg: '#0f131c', fg: '#f1f2f4', accent: '#9db4f0', muted: '#737c90', surface: '#161b26', onAccent: '#0f131c' },
           };
 
-      storyObj.status = data.is_published ? 'published' : isEditorialStory ? 'in-research' : 'draft';
+      storyObj.status = storyStatusOf(data, isEditorialStory);
       storyObj.authorName = data.author_name || storyObj.authorName;
       storyObj.authorAvatar = data.author_avatar || storyObj.authorAvatar;
       storyObj.authorId = data.author_id || storyObj.authorId;

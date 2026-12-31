@@ -1,4 +1,4 @@
-import { Story, StoryTheme } from '../types/story';
+import { Story, StoryStatus, StoryTheme } from '../types/story';
 
 /* Calm palette: every story uses one background, one text colour and ONE soft accent. */
 const dark: StoryTheme = { bg: '#0f131c', fg: '#f1f2f4', accent: '#9db4f0', muted: '#737c90', surface: '#161b26', onAccent: '#0f131c' };
@@ -411,7 +411,7 @@ export function getDeletedStorySlugs(): string[] {
 }
 
 export function getAllStories(): Story[] {
-  let overrides: Record<string, 'published' | 'in-research'> = {};
+  let overrides: Record<string, StoryStatus> = {};
   let customStories: Story[] = [];
   const deletedSlugs = new Set(getDeletedStorySlugs());
 
@@ -431,7 +431,8 @@ export function getAllStories(): Story[] {
     .filter((s) => !deletedSlugs.has(s.slug))
     .map((s) => ({
       ...s,
-      status: overrides[s.slug] || s.status,
+      // The server can't hide a story that lives in the code, so a draft there never applies.
+      status: overrides[s.slug] === 'draft' ? s.status : overrides[s.slug] || s.status,
     }));
 
   // Combine editorial base stories and admin custom additions
@@ -487,7 +488,7 @@ export function getStoryBySlug(slug: string): Story | null {
           return {
             ...item.story_data,
             slug: item.slug,
-            status: isPub ? 'published' : 'in-research',
+            status: isPub ? 'published' : 'draft',
             isUserStory: true,
             authorId: item.user_id,
             authorName: item.author_name || item.story_data.authorName || 'Towncrier Patron',
@@ -501,10 +502,10 @@ export function getStoryBySlug(slug: string): Story | null {
   return null;
 }
 
-export function updateStoryStatus(slug: string, newStatus: 'published' | 'in-research'): Story[] {
+export function updateStoryStatus(slug: string, newStatus: StoryStatus): Story[] {
   try {
     const rawOverrides = localStorage.getItem(STATUS_OVERRIDES_KEY);
-    const overrides: Record<string, 'published' | 'in-research'> = rawOverrides ? JSON.parse(rawOverrides) : {};
+    const overrides: Record<string, StoryStatus> = rawOverrides ? JSON.parse(rawOverrides) : {};
     overrides[slug] = newStatus;
     localStorage.setItem(STATUS_OVERRIDES_KEY, JSON.stringify(overrides));
 
@@ -519,7 +520,7 @@ export function updateStoryStatus(slug: string, newStatus: 'published' | 'in-res
     const rawUserStories = localStorage.getItem(LS_USER_STORIES);
     if (rawUserStories) {
       let ulist: any[] = JSON.parse(rawUserStories);
-      ulist = ulist.map((s) => (s.slug === slug ? { ...s, status: newStatus === 'published' ? 'published' : 'draft', updated_at: new Date().toISOString() } : s));
+      ulist = ulist.map((s) => (s.slug === slug ? { ...s, status: newStatus === 'published' ? 'published' : 'draft', comingSoon: newStatus === 'in-research', updated_at: new Date().toISOString() } : s));
       localStorage.setItem(LS_USER_STORIES, JSON.stringify(ulist));
     }
   } catch (e) {

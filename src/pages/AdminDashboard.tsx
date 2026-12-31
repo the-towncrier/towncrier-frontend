@@ -52,7 +52,7 @@ import {
   sendStoryPublishedEmail,
   type StoryNewsletter,
 } from '../lib/email';
-import { Story } from '../types/story';
+import { Story, StoryStatus } from '../types/story';
 import { ALL_SOUNDSCAPES, SoundscapeId, getRandomSoundscape } from '../utils/soundscapes';
 import { TemplateStoryEditor } from '../components/story/TemplateStoryEditor';
 import { startStoryJob, StoryJobInput, waitForStoryJob } from '../lib/storyJobs';
@@ -60,6 +60,7 @@ import {
   addCustomStory,
   deleteCustomStory,
   getAllStories,
+  stories as builtInStories,
   updateStoryStatus as updateStoryStatusLocal,
 } from '../data/stories';
 import {
@@ -165,7 +166,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
   const [selectedOutboxEmail, setSelectedOutboxEmail] = useState<OutboxEmailRecord | null>(null);
   const [outboxCategoryFilter, setOutboxCategoryFilter] = useState<string>('all');
   const [storiesList, setStoriesList] = useState<Story[]>(() => getAllStories());
-  const [storyStatusFilter, setStoryStatusFilter] = useState<'all' | 'published' | 'in-research'>('all');
+  const [storyStatusFilter, setStoryStatusFilter] = useState<'all' | StoryStatus>('all');
   
   // Community User Stories state
   const [userStories, setUserStories] = useState<UserStoryRecord[]>([]);
@@ -180,6 +181,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
   const [isPublishingLiveStory, setIsPublishingLiveStory] = useState<boolean>(false);
   const [publishFeedbackMsg, setPublishFeedbackMsg] = useState<string | null>(null);
   const [deleteConfirmStory, setDeleteConfirmStory] = useState<Story | null>(null);
+  const [regenerateConfirm, setRegenerateConfirm] = useState<{ title: string; run: () => void } | null>(null);
 
   // Story Studio In-Place Editor state
   const [studioEditorStory, setStudioEditorStory] = useState<Story | null>(null);
@@ -194,7 +196,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
   const [stCategory, setStCategory] = useState<string>('History, Culture');
   const [stRegion, setStRegion] = useState<string>('Nigeria');
   const [stImage, setStImage] = useState<string>('');
-  const [stStatus, setStStatus] = useState<'published' | 'in-research'>('in-research');
+  const [stStatus, setStStatus] = useState<StoryStatus>('draft');
   const [stReadMinutes, setStReadMinutes] = useState<number>(15);
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -578,7 +580,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
             imageAlt: us.title,
             region: 'Nigeria',
             categories: ['Culture', 'History'],
-            status: us.status === 'published' ? 'published' : 'in-research',
+            status: us.status === 'published' ? 'published' : 'draft',
             soundscape: 'night-crowd',
             formats: ['narrative', 'audio'],
             theme: {
@@ -610,12 +612,25 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
       target_slug: storyToRegenerate.slug,
     });
 
-  const handleSynthesizeRequestDraft = (req: StoryRequestRecord) =>
+  // The draft built for a request carries the request's id.
+  const draftForRequest = (req: StoryRequestRecord) => storiesList.find((s) => (s as any).requestId === req.id);
+
+  const buildRequestDraft = (req: StoryRequestRecord, targetSlug?: string) =>
     buildEditorialDraft(
       req.id,
-      { topic: req.topic, region: req.category === 'Global' ? 'Global' : 'Nigeria', story_request_id: req.id },
+      {
+        topic: req.topic,
+        region: req.category === 'Global' ? 'Global' : 'Nigeria',
+        story_request_id: req.id,
+        ...(targetSlug && { target_slug: targetSlug }),
+      },
       setIsSynthesizingRequest
     );
+
+  const handleDraftRequestInStudio = (req: StoryRequestRecord) => {
+    const existing = draftForRequest(req);
+    return existing ? handleOpenStoryInStudio(existing) : buildRequestDraft(req);
+  };
 
   const handleSaveDraftFromStudio = (updated: Story) => {
     setStoriesList((prev) => prev.map((s) => (s.slug === updated.slug ? updated : s)));
@@ -1034,8 +1049,10 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
   const handleConfirmPublishEditorialStory = async () => {
     if (!publishConfirmStory) return;
     setIsPublishingLiveStory(true);
+    let previousStatus: StoryStatus = publishConfirmStory.status;
     try {
       const targetStory = publishConfirmStory;
+      previousStatus = targetStory.status;
       const updated = updateStoryStatusLocal(targetStory.slug, 'published');
       setStoriesList(updated);
       const publishedTarget = updated.find((s) => s.slug === targetStory.slug) || {
@@ -1054,7 +1071,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
           })
         : undefined;
       if (!(await publishEditorialStory(publishedTarget, newsletter))) {
-        setStoriesList(updateStoryStatusLocal(targetStory.slug, 'in-research'));
+        setStoriesList(updateStoryStatusLocal(targetStory.slug, previousStatus));
         showError(`We couldn't publish "${targetStory.title}". Nothing was emailed. Please try again.`);
         return;
       }
@@ -1095,11 +1112,29 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
       setTimeout(() => setPublishFeedbackMsg(null), 6000);
     } catch (err) {
       console.error('Error publishing story live:', err);
-      if (publishConfirmStory) setStoriesList(updateStoryStatusLocal(publishConfirmStory.slug, 'in-research'));
+      if (publishConfirmStory) setStoriesList(updateStoryStatusLocal(publishConfirmStory.slug, previousStatus));
       showError("We couldn't publish that story. Nothing was emailed. Please try again.");
     } finally {
       setIsPublishingLiveStory(false);
     }
+  };
+
+  /** Draft is private; coming soon shows the public teaser. Published stories use the Publish flow. */
+  // The stories written into the app's code can't be hidden: the server has no row to switch off yet.
+  const builtInSlugs = useMemo(() => new Set(builtInStories.map((s) => s.slug)), []);
+
+  const handleMoveStory = async (story: Story, next: 'draft' | 'in-research') => {
+    if (!(await setUserStoryStatusInDb(story.slug, next === 'draft' ? 'draft' : 'coming-soon'))) {
+      showError(`We couldn't ${next === 'draft' ? 'move' : 'announce'} "${story.title}". Nothing was changed.`);
+      return;
+    }
+    setStoriesList(updateStoryStatusLocal(story.slug, next));
+    setPublishFeedbackMsg(
+      next === 'draft'
+        ? `"${story.title}" is a draft again. Only admins can see it.`
+        : `"${story.title}" is announced as coming soon.`
+    );
+    setTimeout(() => setPublishFeedbackMsg(null), 6000);
   };
 
   const handleCreateStory = async () => {
@@ -1156,7 +1191,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
         showError(`We couldn't ${nextStatus === 'published' ? 'publish' : 'unpublish'} that story. Nothing was changed.`);
         return;
       }
-      updateStoryStatusLocal(slug, nextStatus === 'published' ? 'published' : 'in-research');
+      updateStoryStatusLocal(slug, nextStatus === 'published' ? 'published' : 'draft');
       setUserStories((prev) =>
         prev.map((s) => (s.slug === slug ? { ...s, status: nextStatus, updated_at: new Date().toISOString() } : s))
       );
@@ -1706,7 +1741,16 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                       storyStatusFilter === 'in-research' ? 'bg-amber-600 text-white' : 'text-canvas/70 hover:text-canvas'
                     }`}
                   >
-                    Coming Soon ({storiesList.filter((s) => s.status !== 'published').length})
+                    Coming Soon ({storiesList.filter((s) => s.status === 'in-research').length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStoryStatusFilter('draft')}
+                    className={`rounded-full px-3 py-1 transition-colors ${
+                      storyStatusFilter === 'draft' ? 'bg-slate-600 text-white' : 'text-canvas/70 hover:text-canvas'
+                    }`}
+                  >
+                    Drafts ({storiesList.filter((s) => s.status === 'draft').length})
                   </button>
                 </div>
 
@@ -1742,24 +1786,30 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                 filteredStories.map((story) => (
                   <div
                     key={story.slug}
-                    className="group relative flex flex-col justify-between overflow-hidden rounded-[24px] border border-white/10 bg-white/[0.03] p-5 hover:border-crier/50 transition-all shadow-md"
+                    className="group relative flex flex-col justify-between rounded-[24px] border border-white/10 bg-white/[0.03] p-5 hover:border-crier/50 transition-all shadow-md"
                   >
                     <div>
-                      <div className="relative aspect-[16/9] overflow-hidden rounded-xl bg-black/40 mb-4">
-                        <img
-                          src={story.image}
-                          alt={story.imageAlt || story.title}
-                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                          onError={(e) => {
-                            (e.target as HTMLImageElement).src = '/images/stories/admin-placeholder.jpg';
-                          }}
-                        />
+                      <div className="relative aspect-[16/9] rounded-xl bg-black/40 mb-4">
+                        <div className="absolute inset-0 overflow-hidden rounded-xl">
+                          <img
+                            src={story.image}
+                            alt={story.imageAlt || story.title}
+                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).src = '/images/stories/admin-placeholder.jpg';
+                            }}
+                          />
+                        </div>
                         
                         {/* Status Badge */}
                         <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-10">
                           {story.status === 'published' ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/90 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-white shadow backdrop-blur">
                               <CheckCircle2Icon className="h-3 w-3" /> Published
+                            </span>
+                          ) : story.status === 'draft' ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-500/90 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-white shadow backdrop-blur">
+                              <EyeOffIcon className="h-3 w-3" /> Draft
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/90 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-white shadow backdrop-blur">
@@ -1822,6 +1872,48 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                                 >
                                   <CheckCircle2Icon className="h-3.5 w-3.5 text-emerald-400" />
                                   <span>Publish Now</span>
+                                </button>
+                              )}
+
+                              {story.status === 'draft' && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenStoryMenuSlug(null);
+                                    handleMoveStory(story, 'in-research');
+                                  }}
+                                  className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-canvas hover:bg-white/10 transition-colors text-left"
+                                >
+                                  <SparklesIcon className="h-3.5 w-3.5 text-amber-400" />
+                                  <span>Announce as Coming Soon</span>
+                                </button>
+                              )}
+
+                              {story.status !== 'draft' && !builtInSlugs.has(story.slug) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenStoryMenuSlug(null);
+                                    setConfirmDialog({
+                                      title: 'Move to Draft?',
+                                      description: (
+                                        <span>
+                                          <strong className="text-white">"{story.title}"</strong> will disappear for readers
+                                          {story.status === 'published' ? ' and stop being published' : ' and leave the Coming Soon shelf'}. Only
+                                          admins can see a draft.
+                                        </span>
+                                      ),
+                                      confirmLabel: 'Move to Draft',
+                                      confirmVariant: 'warning',
+                                      onConfirm: async () => {
+                                        await handleMoveStory(story, 'draft');
+                                      },
+                                    });
+                                  }}
+                                  className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-canvas hover:bg-white/10 transition-colors text-left"
+                                >
+                                  <EyeOffIcon className="h-3.5 w-3.5 text-canvas/60" />
+                                  <span>Move to Draft</span>
                                 </button>
                               )}
 
@@ -1905,7 +1997,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                             <button
                               type="button"
                               disabled={isSynthesizingEditorialSlug === story.slug}
-                              onClick={() => handleRegenerateEditorialStory(story)}
+                              onClick={() => setRegenerateConfirm({ title: story.title, run: () => handleRegenerateEditorialStory(story) })}
                               title="Rewrite the whole story, chapters and images from scratch"
                               className="flex items-center justify-center gap-1 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 text-white px-2.5 py-2 text-xs font-semibold transition-all active:scale-95 disabled:opacity-50"
                             >
@@ -2609,27 +2701,30 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                           disabled={isSynthesizingRequest === req.id}
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleSynthesizeRequestDraft(req);
+                            handleDraftRequestInStudio(req);
                           }}
                           className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-[#0a0d16] px-3.5 py-1 text-xs font-bold transition-all shadow-sm active:scale-95 disabled:opacity-50"
                         >
                           <SparklesIcon className={`h-3 w-3 ${isSynthesizingRequest === req.id ? 'animate-spin' : ''}`} />
-                          <span>{isSynthesizingRequest === req.id ? 'Building draft…' : 'Draft in Studio'}</span>
+                          <span>{isSynthesizingRequest === req.id ? 'Building draft…' : draftForRequest(req) ? 'Open in Studio' : 'Draft in Studio'}</span>
                         </button>
 
-                        <button
-                          type="button"
-                          disabled={isSynthesizingRequest === req.id}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleSynthesizeRequestDraft(req);
-                          }}
-                          title="Build a fresh draft"
-                          className="inline-flex items-center gap-1 rounded-full bg-white/10 hover:bg-white/20 text-white px-2.5 py-1 text-xs font-semibold transition-colors active:scale-95 disabled:opacity-50"
-                        >
-                          <RefreshCwIcon className={`h-3 w-3 text-amber-400 ${isSynthesizingRequest === req.id ? 'animate-spin' : ''}`} />
-                          <span className="hidden sm:inline">Regenerate</span>
-                        </button>
+                        {draftForRequest(req) && draftForRequest(req)!.status !== 'published' && (
+                          <button
+                            type="button"
+                            disabled={isSynthesizingRequest === req.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const draft = draftForRequest(req)!;
+                              setRegenerateConfirm({ title: draft.title, run: () => buildRequestDraft(req, draft.slug) });
+                            }}
+                            title="Rewrite this draft from scratch"
+                            className="inline-flex items-center gap-1 rounded-full bg-white/10 hover:bg-white/20 text-white px-2.5 py-1 text-xs font-semibold transition-colors active:scale-95 disabled:opacity-50"
+                          >
+                            <RefreshCwIcon className={`h-3 w-3 text-amber-400 ${isSynthesizingRequest === req.id ? 'animate-spin' : ''}`} />
+                            <span className="hidden sm:inline">Regenerate</span>
+                          </button>
+                        )}
 
                         {req.email && (
                           <button
@@ -4681,10 +4776,11 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   <label className="block text-canvas/70 font-semibold mb-1">Publication Status</label>
                   <select
                     value={stStatus}
-                    onChange={(e) => setStStatus(e.target.value as 'published' | 'in-research')}
+                    onChange={(e) => setStStatus(e.target.value as StoryStatus)}
                     className="w-full rounded-xl bg-white/10 px-4 py-2 text-xs text-canvas focus:outline-none focus:ring-1 focus:ring-crier"
                   >
-                    <option value="in-research" className="bg-ink text-canvas">Coming Soon / In Research</option>
+                    <option value="draft" className="bg-ink text-canvas">Draft (only you can see it)</option>
+                    <option value="in-research" className="bg-ink text-canvas">Coming Soon (teaser for everyone)</option>
                     <option value="published" className="bg-ink text-canvas">Published Immediately</option>
                   </select>
                 </div>
@@ -4827,6 +4923,46 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                 className="rounded-full bg-rose-600 hover:bg-rose-500 px-6 py-2 text-xs font-bold text-white transition-all shadow-lg"
               >
                 Delete Story
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+
+      {regenerateConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            role="dialog"
+            aria-label="Rewrite this draft?"
+            className="w-full max-w-md rounded-3xl border border-amber-500/30 bg-ink p-6 text-canvas shadow-2xl"
+          >
+            <div className="flex items-center gap-3 text-amber-400 mb-3">
+              <RefreshCwIcon className="h-7 w-7" />
+              <h3 className="font-tight text-xl font-bold">Rewrite this draft?</h3>
+            </div>
+            <p className="text-sm text-canvas/80 leading-relaxed">
+              Gangan will write <strong className="text-white">"{regenerateConfirm.title}"</strong> again from scratch. Its chapters,
+              images and any edits you made are replaced. This can take a few minutes.
+            </p>
+            <div className="mt-6 flex justify-end gap-3 border-t border-white/10 pt-4">
+              <button
+                type="button"
+                onClick={() => setRegenerateConfirm(null)}
+                className="rounded-full bg-white/10 hover:bg-white/20 px-5 py-2 text-xs font-semibold text-canvas transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  regenerateConfirm.run();
+                  setRegenerateConfirm(null);
+                }}
+                className="rounded-full bg-amber-500 hover:bg-amber-400 px-6 py-2 text-xs font-bold text-[#0a0d16] transition-all shadow-lg"
+              >
+                Rewrite Draft
               </button>
             </div>
           </motion.div>

@@ -296,7 +296,7 @@ export function GanganStudio() {
       setNotice(nextStatus === 'published' ? "We couldn't publish your story. Please try again." : "We couldn't unpublish your story. Please try again.");
       return;
     }
-    updateStoryStatus(slug, nextStatus === 'published' ? 'published' : 'in-research');
+    updateStoryStatus(slug, nextStatus === 'published' ? 'published' : 'draft');
     if (generatedResult && generatedResult.story.slug === slug) {
       setIsPublished(nextStatus === 'published');
     }

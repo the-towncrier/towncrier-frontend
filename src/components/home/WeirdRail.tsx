@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Story } from '../../types/story';
 
 export function WeirdRail({ stories }: {stories: Story[];}) {
-  const weird = stories.filter((s) => s.status !== 'published');
+  const weird = stories.filter((s) => s.status === 'in-research');
 
   return (
     <section className="mx-2 sm:mx-4 overflow-hidden rounded-[28px] sm:rounded-[32px] bg-ink py-12 sm:py-16 text-canvas md:mx-6 md:py-28">

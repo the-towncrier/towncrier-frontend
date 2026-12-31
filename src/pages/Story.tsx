@@ -141,7 +141,9 @@ export function StoryPage() {
     return <StoryLoader />;
   }
 
-  if (!story) {
+  // A draft is private: only a signed-in admin using the dashboard's preview link can open it.
+  const isAdminPreview = adminRole !== null && new URLSearchParams(location.search).get('preview') === 'true';
+  if (!story || (!story.isUserStory && story.status === 'draft' && !isAdminPreview)) {
     return (
       <main className="flex min-h-screen w-full flex-col items-center justify-center bg-canvas px-5 text-center text-ink">
         <TowncrierMark className="h-16 w-16 text-crier" />
