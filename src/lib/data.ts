@@ -9,6 +9,8 @@ export interface AdminUser {
   name: string;
   role: AdminRole;
   created_at: string;
+  /** null for admins who were never invited (the first super admin). */
+  invite_status?: 'pending' | 'expired' | 'accepted' | null;
 }
 
 export interface Subscriber {
@@ -163,6 +165,18 @@ export async function addAdmin(
   } catch (e) {
     return { success: false, error: errorMessage(e, 'Failed to add admin.') };
   }
+}
+
+export function resendAdminInvite(id: string): Promise<AdminUser> {
+  return apiRequest<AdminUser>(`/api/admins/${segment(id)}/invite/`, { method: 'POST' });
+}
+
+export function getAdminInvite(token: string): Promise<{ email: string; name: string; role: AdminRole }> {
+  return apiRequest(`/api/admin-invites/${segment(token)}/`);
+}
+
+export function acceptAdminInvite(token: string, password: string): Promise<{ email: string }> {
+  return apiRequest(`/api/admin-invites/${segment(token)}/accept/`, { method: 'POST', body: json({ password }) });
 }
 
 export async function updateAdminRole(id: string, role: AdminRole): Promise<boolean> {

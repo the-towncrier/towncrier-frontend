@@ -46,7 +46,6 @@ import {
 import { TowncrierMark } from '../components/brand/TowncrierLogo';
 import { SendMessageModal } from '../components/admin/SendMessageModal';
 import {
-  sendAdminInviteEmail,
   sendBillingActionEmail,
   buildStoryLaunchNewsletter,
   sendStoryPublishedEmail,
@@ -73,6 +72,7 @@ import {
   InboxMessageType,
   InboxStatus,
   addAdmin,
+  resendAdminInvite,
   deleteUserStoryFromDb,
   getAdmins,
   getDonations,
@@ -732,20 +732,30 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
       const res = await addAdmin(newAdminEmail, newAdminName, newAdminRole);
       if (res.success && res.admin) {
         setAdmins((prev) => [...prev, res.admin!]);
-        sendAdminInviteEmail({
-          name: newAdminName || newAdminEmail.split('@')[0],
-          email: newAdminEmail.trim().toLowerCase(),
-        }).catch((err) => console.error('Admin invite email failed:', err));
         setNewAdminEmail('');
         setNewAdminName('');
         setNewAdminRole('admin');
         setShowAddAdmin(false);
-        setAdminFeedback({ type: 'success', msg: `${res.admin.email} added as ${res.admin.role === 'super_admin' ? 'a super admin' : 'an admin'}.` });
+        setAdminFeedback({ type: 'success', msg: `${res.admin.email} added as ${res.admin.role === 'super_admin' ? 'a super admin' : 'an admin'}. ${res.admin.invite_status ? 'An invite link was emailed to them.' : 'They already have an account, so they were emailed to sign in.'}` });
       } else {
         setAdminFeedback({ type: 'error', msg: res.error || "We couldn't add that admin. Please try again." });
       }
     } catch (e: any) {
       setAdminFeedback({ type: 'error', msg: userMessage(e, "We couldn't add that admin. Please try again.") });
+    } finally {
+      setAdminActionLoading(false);
+    }
+  };
+
+  const handleResendInvite = async (admin: AdminUser) => {
+    setAdminActionLoading(true);
+    setAdminFeedback(null);
+    try {
+      const updated = await resendAdminInvite(admin.id);
+      setAdmins((prev) => prev.map((a) => (a.id === admin.id ? updated : a)));
+      setAdminFeedback({ type: 'success', msg: updated.invite_status ? `A new invite link was emailed to ${admin.email}. The old link no longer works.` : `${admin.email} already has an account, so they were emailed to sign in.` });
+    } catch (e: any) {
+      setAdminFeedback({ type: 'error', msg: userMessage(e, "We couldn't send that invite. Please try again.") });
     } finally {
       setAdminActionLoading(false);
     }
@@ -3189,6 +3199,16 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                                   Admin
                                 </span>
                               )}
+                              {admin.invite_status === 'pending' && (
+                                <span className="rounded-full bg-amber-400/15 border border-amber-400/30 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-amber-300">
+                                  Invited
+                                </span>
+                              )}
+                              {admin.invite_status === 'expired' && (
+                                <span className="rounded-full bg-red-400/15 border border-red-400/30 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-red-300">
+                                  Invite expired
+                                </span>
+                              )}
                               </div>
                           </td>
                           <td className="px-6 py-4 text-xs text-canvas/60">
@@ -3223,6 +3243,20 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                                       <CopyIcon className="h-3.5 w-3.5 text-canvas/60" />
                                       <span>Copy Admin Email</span>
                                     </button>
+
+                                    {isSuperAdmin && admin.invite_status !== 'accepted' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenRowActionMenuId(null);
+                                          handleResendInvite(admin);
+                                        }}
+                                        className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-canvas/80 hover:bg-white/10 transition-colors text-left"
+                                      >
+                                        <MailIcon className="h-3.5 w-3.5 text-canvas/60" />
+                                        <span>{admin.invite_status ? 'Resend Invite' : 'Send Invite'}</span>
+                                      </button>
+                                    )}
 
                                     <div className="my-1 border-t border-white/10" />
 
