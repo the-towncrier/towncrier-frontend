@@ -432,6 +432,9 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
     }
   };
 
+  // A scrolling table clips its row menus, so make room below while one is open.
+  const tableScroll = `overflow-x-auto ${openRowActionMenuId ? 'pb-56' : ''}`;
+
   // The toast shows a copyFeedback sentence starting "We couldn't" in red.
   const showError = (message: string) => {
     setCopyFeedback(message);
@@ -2438,7 +2441,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
             </div>
 
             <div className="overflow-hidden rounded-[24px] border border-white/10 bg-white/[0.02]">
-              <div className="overflow-x-auto">
+              <div className={tableScroll}>
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="border-b border-white/10 bg-white/[0.04] text-[11px] font-mono uppercase tracking-wider text-canvas/50">
@@ -2849,7 +2852,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
             </div>
 
             <div className="overflow-hidden rounded-[24px] border border-white/10 bg-white/[0.02]">
-              <div className="overflow-x-auto">
+              <div className={tableScroll}>
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="border-b border-white/10 bg-white/[0.04] text-[11px] font-mono uppercase tracking-wider text-canvas/50">
@@ -3165,7 +3168,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
 
             {/* Admin Table */}
             <div className="overflow-hidden rounded-[24px] border border-white/10 bg-white/[0.02]">
-              <div className="overflow-x-auto">
+              <div className={tableScroll}>
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="border-b border-white/10 bg-white/[0.04] text-[11px] font-mono uppercase tracking-wider text-canvas/50">
@@ -3427,7 +3430,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
 
             {/* Users Table */}
             <div className="overflow-hidden rounded-[24px] border border-white/10 bg-white/[0.02]">
-              <div className="overflow-x-auto">
+              <div className={tableScroll}>
                 <table className="w-full text-left text-sm text-canvas">
                   <thead className="border-b border-white/10 bg-white/[0.04] text-[11px] font-mono uppercase tracking-wider text-canvas/50">
                     <tr>
@@ -4370,7 +4373,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
 
             {/* Outbox Table */}
             <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.02]">
-              <div className="overflow-x-auto">
+              <div className={tableScroll}>
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-white/10 bg-white/[0.04] text-[10px] font-mono uppercase tracking-wider text-canvas/50">
                     <tr>
