@@ -22,6 +22,7 @@
     "react-router-dom": "^6.26.2"
   },
   "devDependencies": {
+    "@sentry/vite-plugin": "^11.30.0",
     "@types/node": "^20.11.18",
     "@types/react": "^18.3.1",
     "@types/react-dom": "^18.3.1",

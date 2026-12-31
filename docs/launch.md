@@ -55,8 +55,8 @@ Plan: backend on Google Cloud Run in `europe-west3` (decision 0006 in `towncrier
 - [ ] `VITE_PAYSTACK_PUBLIC_KEY` (live)
 - [ ] `VITE_SENTRY_DSN` (project `towncrier-frontend`)
 - [ ] Remove the old `VITE_RESEND_*` variables.
-- [ ] Source maps for Sentry: add `@sentry/vite-plugin` to the build with a `SENTRY_AUTH_TOKEN` (Vercel secret, never committed), and set the release from the deploy. Without this, production frontend errors show minified stack traces.
-- [ ] Keep `console.error` in production builds (the build currently drops all console output; audit M18).
+- [ ] Source maps for Sentry: add `SENTRY_AUTH_TOKEN` in Vercel (secret, never committed). The build uploads maps and sets the release from the commit when the token is there (done 2026-12-31); check one production stack trace is readable.
+- [x] Keep `console.error` in production builds, and send it to Sentry with emails scrubbed (audit M18, 2026-12-31).
 
 ## Email (Brevo)
 
@@ -82,7 +82,7 @@ Everything else about Paystack is tested on production after launch, with real m
 
 ## Site
 
-- [ ] Media on a CDN with cache headers (audit H21); lazy-loaded routes (audit H20).
+- [ ] Media on a CDN with cache headers (audit H21) and lazy-loaded routes (audit H20). Done in code 2026-12-31: videos and story photos are in the public `media` bucket on Neon's production branch, and `vercel.json` rewrites `/Videos` and `/images` to it. After deploy, check a video plays and seeks, and look for `x-vercel-cache: HIT`; files over 10 MB may not be cached by Vercel. To replace a file, upload it under a new name.
 - [ ] Remove the committed `public/sitemap.xml` so the dynamic sitemap is served (audit M16).
 - [ ] Real domains everywhere. `src` has no `towncrier.ng` left (2026-12-14); check Brevo, Paystack and the Google and Neon Auth consoles for old addresses (audit M7).
 

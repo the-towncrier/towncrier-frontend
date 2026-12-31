@@ -1,6 +1,20 @@
 {
   "headers": [
     {
+      "source": "/Videos/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=604800" },
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
+      "source": "/images/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=604800" },
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" }
+      ]
+    },
+    {
       "source": "/og-preview.jpg",
       "headers": [
         { "key": "Content-Type", "value": "image/jpeg" },
@@ -23,6 +37,14 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/Videos/:path*",
+      "destination": "https://br-silent-bonus-bg3aahlv.storage.c-9.eu-central-1.aws.neon.tech/media/Videos/:path*"
+    },
+    {
+      "source": "/images/:path*",
+      "destination": "https://br-silent-bonus-bg3aahlv.storage.c-9.eu-central-1.aws.neon.tech/media/images/:path*"
+    },
     {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
