@@ -1,6 +1,10 @@
 # Known gaps
 
-Things that are wrong or missing right now and are not part of an audit phase. Each says what is wrong and what fixing it needs. Remove an item when it is fixed.
+Things that are wrong or missing right now and are not part of an audit phase. Each says what is wrong and what fixing it needs. Remove an item when it is fixed. This file holds details; the tickboxes are in [pre-launch.md](pre-launch.md) and [post-launch.md](post-launch.md).
+
+## Story unlocks
+
+- **A paid unlock is lost with the story.** If the author unpublishes or deletes a community story, readers who paid a token for it can no longer read it and get no token back. Found 2026-12-31. Fix needs a product decision: keep it readable for those readers, or refund the token.
 
 ## AI Studio (found at the end of Phase 4)
 

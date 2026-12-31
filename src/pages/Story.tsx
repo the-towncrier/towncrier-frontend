@@ -99,6 +99,10 @@ export function StoryPage() {
   const [publishFailed, setPublishFailed] = useState(false);
   const [publishedSuccess, setPublishedSuccess] = useState(false);
 
+  // The server sends only a teaser of a locked story, so ask again when who's reading or what they unlocked changes.
+  const accessKey = `${slug}|${user?.id}|${isUnlocked(slug)}`;
+  const [loadedKey, setLoadedKey] = useState('');
+
   // Silently sync from the backend / local archive in background
   // If we already have a cached story, don't block the UI — update quietly
   useEffect(() => {
@@ -127,7 +131,10 @@ export function StoryPage() {
           setActiveScript(storyScripts[slug] || getCustomScript(slug) || null);
         }
       } finally {
-        if (isMounted) setIsLoadingLive(false);
+        if (isMounted) {
+          setIsLoadingLive(false);
+          setLoadedKey(accessKey);
+        }
       }
     }
     loadStory();
@@ -135,9 +142,9 @@ export function StoryPage() {
       isMounted = false;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug]);
+  }, [accessKey]);
 
-  if ((isLoadingLive && !story) || (story?.isUserStory && !tokensReady)) {
+  if ((isLoadingLive && !story) || (story?.isUserStory && (!tokensReady || loadedKey !== accessKey))) {
     return <StoryLoader />;
   }
 
