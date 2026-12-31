@@ -6,6 +6,10 @@ Things that are wrong or missing right now and are not part of an audit phase. E
 
 - **A paid unlock is lost when the story is deleted.** Readers who paid a token for it can no longer read it and get no token back. Unpublished and archived stories stay readable to them. Found 2026-12-31; left for after launch. Fix needs a product decision: keep a copy for those readers, or refund the token.
 
+## Story pages
+
+- **A community story with no `theme` crashes its page** ("Something went wrong"). Stories the server writes always have one; only an old or hand-saved story could lack it, and the live data was not checked. Found 2026-12-31. Fix: default colours when `theme` is missing.
+
 ## AI Studio (found at the end of Phase 4)
 
 **Not checked by hand**

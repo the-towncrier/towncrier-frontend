@@ -62,7 +62,20 @@ async function authRequest<T>(path: string, init: RequestInit = {}): Promise<T> 
 }
 
 export async function getSessionUser(): Promise<AuthUser | null> {
-  const session = await authRequest<{ user?: AuthUser } | null>('/get-session');
+  // Google sign-in returns with a one-time code; Neon Auth only creates the session when get-session receives it.
+  const url = new URL(window.location.href);
+  const verifier = url.searchParams.get('neon_auth_session_verifier');
+  const query = verifier ? `?neon_auth_session_verifier=${encodeURIComponent(verifier)}` : '';
+  const request = (path: string) => authRequest<{ user?: AuthUser } | null>(path);
+  // A used or stale code is rejected; that must not hide an existing session.
+  const session = await request(`/get-session${query}`).catch((e) => {
+    if (!verifier) throw e;
+    return request('/get-session');
+  });
+  if (verifier) {
+    url.searchParams.delete('neon_auth_session_verifier');
+    window.history.replaceState(window.history.state, '', url);
+  }
   return session?.user ?? null;
 }
 

@@ -57,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup'>('signin');
+  const [showSignedOut, setShowSignedOut] = useState(false);
 
   // The server creates the profile, credits any referral and sends the welcome email on first sync.
   // The user is exposed only after the profile exists, so token and story loads never race its creation.
@@ -155,9 +156,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  useEffect(() => {
+    if (!showSignedOut) return;
+    const timer = setTimeout(() => setShowSignedOut(false), 3000);
+    return () => clearTimeout(timer);
+  }, [showSignedOut]);
+
   const signOut = async () => {
     try {
       await neonAuth.signOut();
+      setShowSignedOut(true);
     } finally {
       setUser(null);
       setAdminRole(null);
@@ -190,6 +198,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+      {/* The live region stays mounted so screen readers announce the text when it appears. */}
+      <div role="status" aria-live="polite" className="fixed right-4 top-4 z-[9999]">
+        {showSignedOut && (
+          <p className="whitespace-nowrap rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-white shadow-2xl">
+            You're signed out.
+          </p>
+        )}
+      </div>
       {isAuthModalOpen && (
         <AuthModal
           mode={authModalMode}
