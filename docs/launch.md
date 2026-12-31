@@ -17,7 +17,7 @@ Plan: backend on Google Cloud Run in `europe-west3` (decision 0006 in `towncrier
 
 ## Database (Neon)
 
-- [ ] Run `manage.py migrate` against the production branch.
+- [ ] Run `manage.py migrate` against the production branch. Migration `accounts.0004` adds the admin invite table; admins added before it show no invite status. Migration `stories.0005` adds the three-way story status: every unpublished editorial story becomes a **Draft** (hidden from visitors), including ones that showed as Coming Soon. After migrating, open the admin catalog and use "Announce as Coming Soon" on the ones you want visitors to see again.
 - [ ] Run `manage.py seed_super_admin` with a real mailbox you can read (`SUPER_ADMIN_EMAIL`).
 - [ ] Production Neon Auth: add `https://thetowncrier.fyi` (and `https://www.thetowncrier.fyi` if used) to trusted origins. Staging has it, production doesn't.
 - [ ] Production Neon Auth: email verification on, email provider set to Brevo SMTP (done on both branches on 2026-12-03; check it is still set).

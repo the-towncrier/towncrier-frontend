@@ -27,6 +27,10 @@ Tested once the queue and service account in [launch.md](launch.md) are set up.
 
 ## Improvements
 
+### Emails
+
+- [ ] Move the fixed emails to the server (see known-gaps.md): the refund and cancel-subscription receipts. The Send Message editor's design library in `src/lib/email.ts` stays in the browser until the editor itself is reworked.
+
 ### Tighten the AI pipelines
 
 - Portraits are patchy: search by the person's name plus role or era; use Europeana's project key.
