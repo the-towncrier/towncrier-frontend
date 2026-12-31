@@ -270,6 +270,11 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
     return () => window.removeEventListener('click', handleCloseAnyMenu);
   }, []);
 
+  const failedList = (what: string) => {
+    showError(`We couldn't load ${what}. Reload the page to try again.`);
+    return [];
+  };
+
   // Load initial data
   const loadData = async () => {
     setIsLoading(true);
@@ -281,9 +286,9 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
         getDonations(),
         getAdmins(),
         getUserStoriesFromDb(),
-        getInboxMessages(),
+        getInboxMessages().catch(() => failedList('the inbox')),
         getAllUsersForAdmin(),
-        getOutboxEmails(),
+        getOutboxEmails().catch(() => failedList('the sent emails')),
       ]);
       setSubscribers(subs);
       setRequests(reqs);
@@ -310,7 +315,7 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
 
   useEffect(() => {
     if (activeTab === 'outbox') {
-      getOutboxEmails().then((res) => setOutboxList(res));
+      getOutboxEmails().catch(() => failedList('the sent emails')).then(setOutboxList);
     }
   }, [activeTab]);
 
@@ -4314,12 +4319,9 @@ function AdminConsole({ adminEmail, adminName, adminRole }: { adminEmail: string
                   type="button"
                   onClick={async () => {
                     setOutboxLoading(true);
-                    // Clear any local storage legacy entries
-                    try {
-                      localStorage.removeItem('towncrier_outbox_emails');
-                    } catch {}
-                    const res = await getOutboxEmails();
-                    setOutboxList(res);
+                    await getOutboxEmails()
+                      .then(setOutboxList)
+                      .catch(() => showError("We couldn't refresh the sent emails. Please try again."));
                     setOutboxLoading(false);
                   }}
                   className="rounded-full bg-white/10 hover:bg-white/20 px-3.5 py-2 text-xs font-semibold text-white transition-colors flex items-center gap-1.5"

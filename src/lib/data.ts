@@ -50,26 +50,6 @@ const json = (value: unknown) => JSON.stringify(value);
 const segment = (value: string) => encodeURIComponent(value);
 const errorMessage = userMessage;
 
-function getLocal<T>(key: string): T[] {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) {
-      return [];
-    }
-    return JSON.parse(raw);
-  } catch {
-    return [];
-  }
-}
-
-function saveLocal<T>(key: string, items: T[]) {
-  try {
-    localStorage.setItem(key, JSON.stringify(items));
-  } catch (e) {
-    console.error('LocalStorage save failed', e);
-  }
-}
-
 // ---------------- NEWSLETTER ----------------
 export async function addSubscriber(email: string): Promise<{ success: boolean; error?: string }> {
   try {
@@ -648,7 +628,12 @@ export interface InboxMessage {
   created_at: string;
 }
 
-const LS_INBOX = 'towncrier_inbox_messages';
+// Older builds copied readers' mail into this browser; clear what they left.
+try {
+  localStorage.removeItem('towncrier_inbox_messages');
+  localStorage.removeItem('towncrier_outbox_emails');
+} catch {}
+
 const INBOX_POLL_INTERVAL_MS = 15_000;
 
 function makeId(): string {
@@ -675,45 +660,12 @@ function normaliseInbox(row: any): InboxMessage {
   };
 }
 
-/** Admin: load inbox messages (purging any legacy mock seeds). */
+/** Admin: load inbox messages. */
 export async function getInboxMessages(): Promise<InboxMessage[]> {
-  try {
-    const raw = localStorage.getItem(LS_INBOX);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        const cleaned = parsed.filter((m: any) => m && m.id && !m.id.startsWith('seed-msg-') && !m.id.startsWith('mock-'));
-        localStorage.setItem(LS_INBOX, JSON.stringify(cleaned));
-      }
-    }
-  } catch {
-    // ignore local storage errors
-  }
-
-  try {
-    const data = await apiRequest<any[]>('/api/inbox/');
-    const real = data
-      .filter((m: any) => m && m.id && !m.id.startsWith('seed-msg-') && !m.id.startsWith('mock-'))
-      .map(normaliseInbox);
-    saveLocal(LS_INBOX, real);
-    return real;
-  } catch (e) {
-    console.warn('getInboxMessages error:', e);
-  }
-
-  return getLocal<InboxMessage>(LS_INBOX)
-    .filter((m) => m && m.id && !m.id.startsWith('seed-msg-') && !m.id.startsWith('mock-'))
-    .map(normaliseInbox);
+  return (await apiRequest<any[]>('/api/inbox/')).map(normaliseInbox);
 }
 
 async function patchInbox(id: string, patch: Partial<InboxMessage>): Promise<boolean> {
-  const local = getLocal<InboxMessage>(LS_INBOX);
-  if (local.some((m) => m.id === id)) {
-    saveLocal(
-      LS_INBOX,
-      local.map((m) => (m.id === id ? { ...m, ...patch } : m))
-    );
-  }
   try {
     await apiRequest(`/api/inbox/${segment(id)}/`, { method: 'PATCH', body: json(patch) });
     return true;
@@ -732,57 +684,21 @@ export function setInboxStarred(id: string, starred: boolean) {
 
 /** Admin: log a sent reply against the conversation and mark it replied. */
 export async function appendInboxReply(
-  messageOrId: InboxMessage | string,
+  message: InboxMessage,
   reply: Omit<InboxReply, 'id' | 'sent_at'>
-): Promise<InboxMessage | null> {
-  const id = typeof messageOrId === 'string' ? messageOrId : messageOrId.id;
-  const currentMessages = getLocal<InboxMessage>(LS_INBOX);
-  let existing = currentMessages.find((m) => m.id === id);
-
-  if (!existing && typeof messageOrId !== 'string') {
-    existing = messageOrId;
-  }
-
-  // If not found locally, fetch the latest message to preserve any existing replies
-  if (!existing) {
-    try {
-      existing = normaliseInbox(await apiRequest(`/api/inbox/${segment(id)}/`));
-    } catch (e) {
-      console.warn('Could not fetch message for reply append:', e);
-    }
-  }
-
-  const existingReplies = Array.isArray(existing?.replies) ? existing!.replies : [];
-  const full: InboxReply = { ...reply, id: makeId(), sent_at: new Date().toISOString() };
-  const updatedReplies = [...existingReplies, full];
-
-  await patchInbox(id, { replies: updatedReplies, status: 'replied' });
-
-  const updatedMessage: InboxMessage = existing
-    ? { ...existing, replies: updatedReplies, status: 'replied' }
-    : {
-        id,
-        sender_name: 'Reader',
-        sender_email: '',
-        subject: reply.subject,
-        content: '',
-        message_type: 'email_reply',
-        status: 'replied',
-        starred: false,
-        replies: updatedReplies,
-        created_at: new Date().toISOString(),
-      };
-
-  return updatedMessage;
+): Promise<InboxMessage> {
+  // The server's copy may hold replies this page has not seen.
+  const existing = await apiRequest(`/api/inbox/${segment(message.id)}/`)
+    .then(normaliseInbox)
+    .catch(() => message);
+  const replies = [...existing.replies, { ...reply, id: makeId(), sent_at: new Date().toISOString() }];
+  await patchInbox(message.id, { replies, status: 'replied' });
+  return { ...existing, replies, status: 'replied' };
 }
 
 export async function deleteInboxMessage(id: string): Promise<boolean> {
   try {
     await apiRequest(`/api/inbox/${segment(id)}/`, { method: 'DELETE' });
-    saveLocal(
-      LS_INBOX,
-      getLocal<InboxMessage>(LS_INBOX).filter((m) => m.id !== id)
-    );
     return true;
   } catch {
     return false;
@@ -893,7 +809,6 @@ export function parseEmailReply(raw?: string): { replyBody: string; quotedChain:
 }
 
 export async function clearAllInboxMessages(): Promise<boolean> {
-  saveLocal(LS_INBOX, []);
   try {
     await apiRequest('/api/inbox/', { method: 'DELETE' });
     return true;
@@ -903,7 +818,6 @@ export async function clearAllInboxMessages(): Promise<boolean> {
 }
 
 export async function clearAllOutboxEmails(): Promise<boolean> {
-  saveLocal(LS_OUTBOX, []);
   try {
     await apiRequest('/api/outbox/', { method: 'DELETE' });
     return true;
@@ -912,43 +826,11 @@ export async function clearAllOutboxEmails(): Promise<boolean> {
   }
 }
 
-const LS_OUTBOX = 'towncrier_outbox_emails';
-
 export async function getOutboxEmails(): Promise<OutboxEmailRecord[]> {
-  // Purge any cached seed/mock entries from local storage
-  try {
-    const raw = localStorage.getItem(LS_OUTBOX);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        const cleaned = parsed.filter(
-          (m) => m && m.id && !m.id.startsWith('mock-') && !m.id.startsWith('seed-') && !m.id.startsWith('test-')
-        );
-        localStorage.setItem(LS_OUTBOX, JSON.stringify(cleaned));
-      }
-    }
-  } catch {}
-
-  try {
-    const data = await apiRequest<OutboxEmailRecord[]>('/api/outbox/');
-    saveLocal(LS_OUTBOX, data);
-    return data;
-  } catch (e) {
-    console.warn('getOutboxEmails error:', e);
-  }
-
-  return getLocal<OutboxEmailRecord>(LS_OUTBOX).filter(
-    (m) => m && m.id && !m.id.startsWith('mock-') && !m.id.startsWith('seed-') && !m.id.startsWith('test-')
-  );
+  return apiRequest<OutboxEmailRecord[]>('/api/outbox/');
 }
 
 export async function deleteOutboxEmail(id: string): Promise<boolean> {
-  saveLocal(
-    LS_OUTBOX,
-    getLocal<OutboxEmailRecord>(LS_OUTBOX).filter((m) => m.id !== id)
-  );
-
-  if (!UUID_REGEX.test(id)) return true;
   try {
     await apiRequest(`/api/outbox/${segment(id)}/`, { method: 'DELETE' });
     return true;
