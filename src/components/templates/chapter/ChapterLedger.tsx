@@ -15,7 +15,7 @@ export function ChapterLedger({ story }: TemplateProps) {
   return (
     <section className="grid w-full gap-12 bg-bone px-6 py-16 text-ink md:grid-cols-12 md:px-14 md:py-20">
       <dl className="font-mono text-sm md:col-span-5">
-        {rows.map(([k, v]) =>
+        {rows.filter(([, v]) => v).map(([k, v]) =>
         <div key={k} className="flex items-baseline gap-2 py-2">
             <dt className="text-stone">{k}</dt>
             <span className="flex-1 border-b border-dotted border-ink/30" />
