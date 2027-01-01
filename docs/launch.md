@@ -63,7 +63,7 @@ The backend is live at `https://api.thetowncrier.fyi` (2027-01-01). Always use t
 
 ## Email (Brevo)
 
-- [ ] Run `manage.py configure_brevo_webhooks https://<public backend origin>`. Brevo has one set of webhooks per account, so after this never point them at a tunnel again.
+- [x] Brevo webhooks point at `https://api.thetowncrier.fyi` (2027-01-01). Brevo has one set per account, so never run `configure_brevo_webhooks` against a tunnel again.
 - [ ] Send one real email and check it turns `delivered` in the admin outbox.
 - [ ] Reply to it and check the reply reaches the admin inbox.
 - [ ] Check Gmail's one-click unsubscribe on a real newsletter.
@@ -73,7 +73,7 @@ The backend is live at `https://api.thetowncrier.fyi` (2027-01-01). Always use t
 ## Payments (Paystack)
 
 - [ ] Live keys in place (see above).
-- [ ] Paystack webhook (`/api/payments/paystack/webhook/`) set in the Paystack dashboard for live mode.
+- [ ] **Later:** once Paystack is live, paste `https://api.thetowncrier.fyi/api/payments/paystack/webhook/` into Dashboard → Settings → API Keys & Webhooks → Live Webhook URL, and set `PAYSTACK_LIVE_SECRET_KEY` on Render.
 
 Everything else about Paystack is tested on production after launch, with real money: see [post-launch.md](post-launch.md).
 
