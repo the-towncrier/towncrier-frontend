@@ -18,14 +18,14 @@ Plan: backend on a free Render web service in Frankfurt (decision 0008 in `townc
 ## Database (Neon)
 
 - [ ] Migrations run when the backend starts. Migration `accounts.0004` adds the admin invite table; admins added before it show no invite status. Migration `stories.0005` adds the three-way story status: every unpublished editorial story becomes a **Draft** (hidden from visitors), including ones that showed as Coming Soon. After migrating, open the admin catalog and use "Announce as Coming Soon" on the ones you want visitors to see again.
-- [ ] The super admin is seeded on start: use a real mailbox you can read (`SUPER_ADMIN_EMAIL`).
-- [ ] Production Neon Auth: add `https://thetowncrier.fyi` (and `https://www.thetowncrier.fyi` if used) to trusted origins. Staging has it, production doesn't.
+- [x] The super admin is seeded on start: use a real mailbox you can read (`SUPER_ADMIN_EMAIL`).
+- [x] Production Neon Auth: add `https://thetowncrier.fyi` (and `https://www.thetowncrier.fyi` if used) to trusted origins. Staging has it, production doesn't.
 - [ ] Production Neon Auth: email verification on, email provider set to Brevo SMTP (done on both branches on 2026-12-03; check it is still set).
 - [ ] Google sign-in: add the production redirect URL in Google Cloud and Neon Auth, then test it with a real Google account (never tested).
 
 ## Backend (Render)
 
-- [ ] Create a web service from `towncrier-backend`: Docker, Frankfurt, Free. Health check path `/api/health/`. Each start applies database migrations.
+- [x] Create a web service from `towncrier-backend`: Docker, Frankfurt, Free. Health check path `/api/health/`. Each start applies database migrations.
 - [ ] Settings on the service (environment variables, or a secret file with `ENV_FILE=/etc/secrets/<name>`), see `towncrier-backend/docs/reference/environment.md`:
   - [ ] `DJANGO_SECRET_KEY` (new), `DJANGO_DEBUG=false`, `ENVIRONMENT=production`
   - [ ] `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS` with the real API host
@@ -39,26 +39,18 @@ Plan: backend on a free Render web service in Frankfurt (decision 0008 in `townc
   - [ ] `PAYSTACK_LIVE_SECRET_KEY` (used because `ENVIRONMENT=production`; other environments use `PAYSTACK_TEST_SECRET_KEY`).
   - [ ] `SENTRY_DSN` (project `towncrier-server`)
   - [ ] `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` for the first deploy; remove the password once you can sign in.
-- [ ] Add `api.thetowncrier.fyi` as a custom domain on the service and point its DNS there.
+- [x] Add `api.thetowncrier.fyi` as a custom domain on the service and point its DNS there.
 - [ ] Keep it awake: a free uptime monitor requesting `https://api.thetowncrier.fyi/api/health/` every 10 minutes. Render says free instances are not for production, so move to a paid one once the site matters.
 - [ ] Europeana: request a project API key and set it (the personal key in the local `.env` is for development only).
 - [ ] Media uploads: create a `storage:write` credential on the production branch (Neon console) and set `STORAGE_ENDPOINT_URL` (that branch's S3 endpoint), `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY` on Render. Upload one image as admin and check it shows on the live site.
 
 ## Frontend (Vercel)
 
-The backend is live at `https://api.thetowncrier.fyi` (2027-01-01). Always use that domain, never the host's own address, so the backend can move hosts with one DNS change. Do these in order; the live site still serves the old build, and the new one must not be published before step 3.
+Live on `www.thetowncrier.fyi` since 2027-01-01, from a new Vercel project under the new GitHub account. `main` deploys to it. The frontend calls `https://api.thetowncrier.fyi`, never the host's own address, so the backend can move hosts with one DNS change.
 
-1. [ ] Find out why the domain still serves the 21 December build although `main` deploys (production branch, domain assignment, or a manual promotion needed).
-2. [ ] Set the Production variables:
-   - [ ] `VITE_API_BASE_URL=https://api.thetowncrier.fyi` (no trailing slash)
-   - [ ] `VITE_NEON_AUTH_URL` for the Neon production branch (same value as the backend's `NEON_AUTH_URL`)
-   - [ ] `VITE_PAYSTACK_PUBLIC_KEY` (live)
-   - [ ] `VITE_SENTRY_DSN` (project `towncrier-frontend`)
-   - [ ] `SENTRY_AUTH_TOKEN` (secret, never committed)
-3. [ ] Remove the old `VITE_RESEND_*` variables.
-4. [ ] Merge the sitemap PR (`launch-sitemap`, PR 15): it sends the sitemap and social previews to the API domain.
-5. [ ] Redeploy, since variables only apply to new builds, and publish that build to the domain.
-6. [ ] Check: sign in, stories load, an admin image upload, a video plays and seeks, `/sitemap.xml`, and one readable production stack trace in Sentry.
+- [x] Production variables set. The `VITE_*` ones are public; `SENTRY_AUTH_TOKEN` is the only secret (2027-01-01).
+- [x] Domain moved to the new project; the new build is served (2027-01-01).
+- [ ] Check on the live site: sign in, an admin image upload, a video plays and seeks, and one readable production stack trace in Sentry.
 - [x] Keep `console.error` in production builds, and send it to Sentry with emails scrubbed (audit M18, 2026-12-31).
 
 ## Email (Brevo)
@@ -72,8 +64,8 @@ The backend is live at `https://api.thetowncrier.fyi` (2027-01-01). Always use t
 
 ## Payments (Paystack)
 
-- [ ] Live keys in place (see above).
-- [ ] **Later:** once Paystack is live, paste `https://api.thetowncrier.fyi/api/payments/paystack/webhook/` into Dashboard → Settings → API Keys & Webhooks → Live Webhook URL, and set `PAYSTACK_LIVE_SECRET_KEY` on Render.
+- [x] Live keys in place (see above).
+- [x] Live webhook URL `https://api.thetowncrier.fyi/api/payments/paystack/webhook/` set in Paystack, and `PAYSTACK_LIVE_SECRET_KEY` set on Render (2027-01-01).
 
 Everything else about Paystack is tested on production after launch, with real money: see [post-launch.md](post-launch.md).
 
@@ -86,10 +78,10 @@ Everything else about Paystack is tested on production after launch, with real m
 ## Site
 
 - [ ] Media on a CDN with cache headers (audit H21) and lazy-loaded routes (audit H20). Done in code 2026-12-31: videos and story photos are in the public `media` bucket on Neon's production branch, and `vercel.json` rewrites `/Videos` and `/images` to it. After deploy, check a video plays and seeks, and look for `x-vercel-cache: HIT`; files over 10 MB may not be cached by Vercel. To replace a file, upload it under a new name.
-- [ ] Map `api.thetowncrier.fyi` to Cloud Run and add it to `DJANGO_ALLOWED_HOSTS`; `vercel.json` sends `/sitemap.xml` and crawler link previews there. Merge that change only once the host answers, then check both (audit M16).
+- [x] `/sitemap.xml` and story link previews are served by the API, checked on the live domain (audit M16, 2027-01-01).
 - [ ] Real domains everywhere. `src` has no `towncrier.ng` left (2026-12-14); check Brevo, Paystack and the Google and Neon Auth consoles for old addresses (audit M7).
 
 ## After launch
 
-- [ ] Delete the old Vercel serverless functions and the Supabase project.
+- [ ] Delete the old Vercel project (old account) and the Supabase project.
 - [ ] Delete the Staging test data you don't need (test admins, test emails in the outbox).
