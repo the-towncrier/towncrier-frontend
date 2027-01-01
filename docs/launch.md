@@ -42,7 +42,7 @@ Plan: backend on a free Render web service in Frankfurt (decision 0008 in `townc
 - [x] Add `api.thetowncrier.fyi` as a custom domain on the service and point its DNS there.
 - [ ] Keep it awake: a free uptime monitor requesting `https://api.thetowncrier.fyi/api/health/` every 10 minutes. Render says free instances are not for production, so move to a paid one once the site matters.
 - [ ] Europeana: request a project API key and set it (the personal key in the local `.env` is for development only).
-- [ ] Media uploads: create a `storage:write` credential on the production branch (Neon console) and set `STORAGE_ENDPOINT_URL` (that branch's S3 endpoint), `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY` on Render. Upload one image as admin and check it shows on the live site.
+- [x] Media uploads: create a `storage:write` credential on the production branch (Neon console) and set `STORAGE_ENDPOINT_URL` (that branch's S3 endpoint), `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY` on Render. Upload one image as admin and check it shows on the live site.
 
 ## Frontend (Vercel)
 
@@ -50,7 +50,7 @@ Live on `www.thetowncrier.fyi` since 2027-01-01, from a new Vercel project under
 
 - [x] Production variables set. The `VITE_*` ones are public; `SENTRY_AUTH_TOKEN` is the only secret (2027-01-01).
 - [x] Domain moved to the new project; the new build is served (2027-01-01).
-- [ ] Check on the live site: sign in, an admin image upload, a video plays and seeks, and one readable production stack trace in Sentry.
+- [x] Checked on the live site: admin sign in, image upload, video plays and seeks, and a test error reaches Sentry with readable source paths (2027-01-01).
 - [x] Keep `console.error` in production builds, and send it to Sentry with emails scrubbed (audit M18, 2026-12-31).
 
 ## Email (Brevo)
@@ -77,7 +77,7 @@ Everything else about Paystack is tested on production after launch, with real m
 
 ## Site
 
-- [ ] Media on a CDN with cache headers (audit H21) and lazy-loaded routes (audit H20). Done in code 2026-12-31: videos and story photos are in the public `media` bucket on Neon's production branch, and `vercel.json` rewrites `/Videos` and `/images` to it. After deploy, check a video plays and seeks, and look for `x-vercel-cache: HIT`; files over 10 MB may not be cached by Vercel. To replace a file, upload it under a new name.
+- [x] Media on a CDN with cache headers (audit H21) and lazy-loaded routes (audit H20). Done in code 2026-12-31: videos and story photos are in the public `media` bucket on Neon's production branch, and `vercel.json` rewrites `/Videos` and `/images` to it. After deploy, check a video plays and seeks, and look for `x-vercel-cache: HIT`; files over 10 MB may not be cached by Vercel. To replace a file, upload it under a new name.
 - [x] `/sitemap.xml` and story link previews are served by the API, checked on the live domain (audit M16, 2027-01-01).
 - [ ] Real domains everywhere. `src` has no `towncrier.ng` left (2026-12-14); check Brevo, Paystack and the Google and Neon Auth consoles for old addresses (audit M7).
 
