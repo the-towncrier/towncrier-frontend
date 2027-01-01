@@ -17,36 +17,36 @@ Plan: backend on a free Render web service in Frankfurt (decision 0008 in `townc
 
 ## Database (Neon)
 
-- [ ] Migrations run when the backend starts. Migration `accounts.0004` adds the admin invite table; admins added before it show no invite status. Migration `stories.0005` adds the three-way story status: every unpublished editorial story becomes a **Draft** (hidden from visitors), including ones that showed as Coming Soon. After migrating, open the admin catalog and use "Announce as Coming Soon" on the ones you want visitors to see again.
+- [x] Migrations run when the backend starts. Migration `accounts.0004` adds the admin invite table; admins added before it show no invite status. Migration `stories.0005` adds the three-way story status: every unpublished editorial story becomes a **Draft** (hidden from visitors), including ones that showed as Coming Soon. After migrating, open the admin catalog and use "Announce as Coming Soon" on the ones you want visitors to see again.
 - [x] The super admin is seeded on start: use a real mailbox you can read (`SUPER_ADMIN_EMAIL`).
 - [x] Production Neon Auth: add `https://thetowncrier.fyi` (and `https://www.thetowncrier.fyi` if used) to trusted origins. Staging has it, production doesn't.
 - [ ] Production Neon Auth: email verification on, email provider set to Brevo SMTP (done on both branches on 2026-12-03; check it is still set).
-- [ ] Google sign-in: add the production redirect URL in Google Cloud and Neon Auth, then test it with a real Google account (never tested).
+- [x] Google sign-in: add the production redirect URL in Google Cloud and Neon Auth, then test it with a real Google account (never tested).
 
 ## Backend (Render)
 
 - [x] Create a web service from `towncrier-backend`: Docker, Frankfurt, Free. Health check path `/api/health/`. Each start applies database migrations.
 - [ ] Settings on the service (environment variables, or a secret file with `ENV_FILE=/etc/secrets/<name>`), see `towncrier-backend/docs/reference/environment.md`:
-  - [ ] `DJANGO_SECRET_KEY` (new), `DJANGO_DEBUG=false`, `ENVIRONMENT=production`
-  - [ ] `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS` with the real API host
-  - [ ] `CORS_ALLOWED_ORIGINS` with the real frontend origins
-  - [ ] `SITE_URL=https://thetowncrier.fyi` and `API_URL` = the public backend origin (used in one-click unsubscribe links)
-  - [ ] `DATABASE_URL` (pooled) and `NEON_AUTH_URL` / `NEON_AUTH_JWKS_URL` for the production branch
-  - [ ] `DB_CONN_MAX_AGE` defaults to 60, so leave it unset. One instance, so the pooler limit is not a concern
-  - [ ] `BREVO_API_KEY`, `BREVO_SENDER_NAME`, `BREVO_SENDER_EMAIL`, `ANYMAIL_WEBHOOK_SECRET`, `EMAIL_DAILY_ALERT_THRESHOLD`
+  - [x] `DJANGO_SECRET_KEY` (new), `DJANGO_DEBUG=false`, `ENVIRONMENT=production`
+  - [x] `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS` with the real API host
+  - [x] `CORS_ALLOWED_ORIGINS` with the real frontend origins
+  - [x] `SITE_URL=https://thetowncrier.fyi` and `API_URL` = the public backend origin (used in one-click unsubscribe links)
+  - [x] `DATABASE_URL` (pooled) and `NEON_AUTH_URL` / `NEON_AUTH_JWKS_URL` for the production branch
+  - [x] `DB_CONN_MAX_AGE` defaults to 60, so leave it unset. One instance, so the pooler limit is not a concern
+  - [x] `BREVO_API_KEY`, `BREVO_SENDER_NAME`, `BREVO_SENDER_EMAIL`, `ANYMAIL_WEBHOOK_SECRET`, `EMAIL_DAILY_ALERT_THRESHOLD`
   - [ ] `GEMINI_API_KEY`, `GROQ_API_KEY`, `UNSPLASH_ACCESS_KEY`
   - [ ] `OPENVERSE_CLIENT_ID`, `OPENVERSE_CLIENT_SECRET` from the production Openverse app ("The Towncrier Stories", info@), not the dev one
-  - [ ] `PAYSTACK_LIVE_SECRET_KEY` (used because `ENVIRONMENT=production`; other environments use `PAYSTACK_TEST_SECRET_KEY`).
-  - [ ] `SENTRY_DSN` (project `towncrier-server`)
-  - [ ] `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` for the first deploy; remove the password once you can sign in.
+  - [x] `PAYSTACK_LIVE_SECRET_KEY` (used because `ENVIRONMENT=production`; other environments use `PAYSTACK_TEST_SECRET_KEY`).
+  - [x] `SENTRY_DSN` (project `towncrier-server`)
+  - [x] `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` for the first deploy; remove the password once you can sign in.
 - [x] Add `api.thetowncrier.fyi` as a custom domain on the service and point its DNS there.
-- [ ] Keep it awake: a free uptime monitor requesting `https://api.thetowncrier.fyi/api/health/` every 10 minutes. Render says free instances are not for production, so move to a paid one once the site matters.
+- [x] Keep it awake: a free uptime monitor requesting `https://api.thetowncrier.fyi/api/health/` every 10 minutes. Render says free instances are not for production, so move to a paid one once the site matters.
 - [ ] Europeana: request a project API key and set it (the personal key in the local `.env` is for development only).
 - [x] Media uploads: create a `storage:write` credential on the production branch (Neon console) and set `STORAGE_ENDPOINT_URL` (that branch's S3 endpoint), `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY` on Render. Upload one image as admin and check it shows on the live site.
 
 ## Frontend (Vercel)
 
-Live on `www.thetowncrier.fyi` since 2027-01-01, from a new Vercel project under the new GitHub account. `main` deploys to it. The frontend calls `https://api.thetowncrier.fyi`, never the host's own address, so the backend can move hosts with one DNS change.
+Live on `www.thetowncrier.fyi` since 2027-01-01, from a new Vercel project under the new GitHub account. `main` deploys to it. The frontend calls `https://api.thetowncrier.fyi`, never the host's own address, so the backend can move hosts with one DNS change. The project is on Vercel's free plan, which is for non-commercial use: revisit once revenue can pay for a plan.
 
 - [x] Production variables set. The `VITE_*` ones are public; `SENTRY_AUTH_TOKEN` is the only secret (2027-01-01).
 - [x] Domain moved to the new project; the new build is served (2027-01-01).
@@ -57,7 +57,7 @@ Live on `www.thetowncrier.fyi` since 2027-01-01, from a new Vercel project under
 
 - [x] Brevo webhooks point at `https://api.thetowncrier.fyi` (2027-01-01). Brevo has one set per account, so never run `configure_brevo_webhooks` against a tunnel again.
 - [x] Send one real email and check it turns `delivered` in the admin outbox. (Donation receipt, 2027-01-01.)
-- [ ] Reply to it and check the reply reaches the admin inbox.
+- [x] Reply to it and check the reply reaches the admin inbox.
 - [ ] Check Gmail's one-click unsubscribe on a real newsletter.
 - [ ] Decide on the Brevo plan. The free plan allows about 300 emails a day; raise `EMAIL_DAILY_ALERT_THRESHOLD` to match a paid plan.
 - [ ] DNS for `thetowncrier.fyi` and `reply.thetowncrier.fyi` is still authenticated in Brevo (DKIM, DMARC).
@@ -71,8 +71,8 @@ Everything else about Paystack is tested on production after launch, with real m
 
 ## Monitoring (Sentry)
 
-- [ ] Production errors arrive in `towncrier-server` and `towncrier-frontend` under environment `production`.
-- [ ] An alert rule that emails you on new issues (Sentry's default is fine to start).
+- [x] Production errors arrive in `towncrier-server` and `towncrier-frontend` under environment `production`.
+- [x] An alert rule that emails you on new issues (Sentry's default is fine to start).
 - [ ] Trace sample rate in production is 10% on both apps; adjust once there is traffic.
 
 ## Site
