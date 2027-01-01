@@ -12,7 +12,7 @@ Test mode was clicked through on 2026-12-07 with hand-signed webhooks. These che
 
 - [ ] Send a test event from the Paystack dashboard and check it is stored as `processed`.
 - [ ] A real low-value token purchase: pay, check the balance rises once, replay the webhook and check it does not rise again.
-- [ ] A real monthly gift: the plan appears in Paystack, the subscription turns `active`, and the cancel link in the thank-you email stops it.
+- [x] A real monthly gift: the plan appears in Paystack, the subscription turns `active`, and the cancel link in the thank-you email stops it. (2027-01-01: subscription went to `non_renewing`.)
 - [ ] A monthly gift's second charge (renewal): a new `Payment` is linked to the subscription and the donor is not charged twice for one cycle.
 - [ ] A failed monthly charge starts the grace period (see Background jobs below for the timer).
 - [~] In the admin screen, refund a payment and cancel a subscription. A refund Paystack refuses shows its message and changes nothing. A live ₦500 refund worked on 2027-01-01; cancelling and a refused refund not tried.

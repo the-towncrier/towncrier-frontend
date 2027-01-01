@@ -58,7 +58,7 @@ Live on `www.thetowncrier.fyi` since 2027-01-01, from a new Vercel project under
 - [x] Brevo webhooks point at `https://api.thetowncrier.fyi` (2027-01-01). Brevo has one set per account, so never run `configure_brevo_webhooks` against a tunnel again.
 - [x] Send one real email and check it turns `delivered` in the admin outbox. (Donation receipt, 2027-01-01.)
 - [x] Reply to it and check the reply reaches the admin inbox.
-- [ ] Check Gmail's one-click unsubscribe on a real newsletter.
+- [x] Check Gmail's one-click unsubscribe on a real newsletter. (2027-01-01.)
 - [ ] Decide on the Brevo plan. The free plan allows about 300 emails a day; raise `EMAIL_DAILY_ALERT_THRESHOLD` to match a paid plan.
 - [ ] DNS for `thetowncrier.fyi` and `reply.thetowncrier.fyi` is still authenticated in Brevo (DKIM, DMARC).
 
