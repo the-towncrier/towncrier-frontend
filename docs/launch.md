@@ -48,6 +48,8 @@ Plan: backend on Google Cloud Run in `europe-west3` (decision 0006 in `towncrier
 - [ ] Europeana: request a project API key and set it (the personal key in the local `.env` is for development only).
 - [ ] Email queue: run `manage.py send_queued_emails` (without `--watch`) as a Cloud Run job every minute from Cloud Scheduler. Without it, newsletters never leave the queue.
 
+- [ ] Media uploads: create a `storage:write` credential on the production branch (Neon console) and set `STORAGE_ENDPOINT_URL` (that branch's S3 endpoint), `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY` on Cloud Run. Upload one image as admin and check it shows on the live site.
+
 ## Frontend (Vercel)
 
 - [ ] `VITE_API_BASE_URL` = the public backend origin
