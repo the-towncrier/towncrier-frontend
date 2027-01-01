@@ -26,7 +26,7 @@ Plan: backend on Google Cloud Run in `europe-west3` (decision 0006 in `towncrier
 ## Backend (Cloud Run)
 
 - [ ] Build and deploy the container (`Dockerfile`, gunicorn).
-- [ ] Settings on Cloud Run (secrets in Secret Manager), see `towncrier-backend/docs/reference/environment.md`:
+- [ ] Settings on Cloud Run: one Secret Manager secret in `.env` format, mounted as a file, with `ENV_FILE` on the service set to its path (one secret keeps within the free limit). See `towncrier-backend/docs/reference/environment.md`:
   - [ ] `DJANGO_SECRET_KEY` (new), `DJANGO_DEBUG=false`, `ENVIRONMENT=production`
   - [ ] `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS` with the real API host
   - [ ] `CORS_ALLOWED_ORIGINS` with the real frontend origins
@@ -44,9 +44,10 @@ Plan: backend on Google Cloud Run in `europe-west3` (decision 0006 in `towncrier
   - [ ] Set `CLOUD_TASKS_PROJECT`, `CLOUD_TASKS_QUEUE` and `CLOUD_TASKS_SERVICE_ACCOUNT` (and `CLOUD_TASKS_LOCATION` if not `europe-west3`). `API_URL` must be the public origin, because Cloud Tasks sends it as the token audience.
   - [ ] Story jobs take up to about 3 minutes: keep the Cloud Run request timeout at 300 s or more.
   - Testing the queue is done after launch, see [post-launch.md](post-launch.md).
-- [ ] Story job sweeper: run `manage.py run_story_generations` (without `--watch`) as a Cloud Run job every 5 minutes. It refunds jobs stuck for 10 minutes and runs any job Cloud Tasks missed.
+- [ ] Story job sweeper: a Cloud Scheduler job that POSTs to `<API_URL>/api/tasks/sweep-story-generations/` every 15 minutes. It refunds jobs stuck for 10 minutes and runs any job Cloud Tasks missed.
 - [ ] Europeana: request a project API key and set it (the personal key in the local `.env` is for development only).
-- [ ] Email queue: run `manage.py send_queued_emails` (without `--watch`) as a Cloud Run job every minute from Cloud Scheduler. Without it, newsletters never leave the queue.
+- [ ] Email queue: a Cloud Scheduler job that POSTs to `<API_URL>/api/tasks/send-queued-emails/` every 15 minutes. Without it, newsletters never leave the queue. More often keeps the Neon compute awake.
+- [ ] Both Scheduler jobs send an OIDC token for the Cloud Tasks service account with `API_URL` as audience, and an attempt deadline of 300 s.
 
 - [ ] Media uploads: create a `storage:write` credential on the production branch (Neon console) and set `STORAGE_ENDPOINT_URL` (that branch's S3 endpoint), `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY` on Cloud Run. Upload one image as admin and check it shows on the live site.
 
