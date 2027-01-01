@@ -12,20 +12,21 @@ Test mode was clicked through on 2026-12-07 with hand-signed webhooks. These che
 
 - [ ] Send a test event from the Paystack dashboard and check it is stored as `processed`.
 - [ ] A real low-value token purchase: pay, check the balance rises once, replay the webhook and check it does not rise again.
-- [ ] A real monthly gift: the plan appears in Paystack, the subscription turns `active`, and the cancel link in the thank-you email stops it.
+- [x] A real monthly gift: the plan appears in Paystack, the subscription turns `active`, and the cancel link in the thank-you email stops it. (2027-01-01: subscription went to `non_renewing`.)
 - [ ] A monthly gift's second charge (renewal): a new `Payment` is linked to the subscription and the donor is not charged twice for one cycle.
-- [ ] A failed monthly charge starts the grace period (see Cloud Tasks below for the timer).
-- [ ] In the admin screen, refund a payment and cancel a subscription. A refund Paystack refuses shows its message and changes nothing. Never clicked in `AdminDashboard` so far.
-- [ ] Paystack-delivered webhooks (real delivery, event order, retries): every event so far was signed by hand.
+- [ ] A failed monthly charge starts the grace period (see Background jobs below for the timer).
+- [~] In the admin screen, refund a payment and cancel a subscription. A refund Paystack refuses shows its message and changes nothing. A live ₦500 refund worked on 2027-01-01; cancelling and a refused refund not tried.
+- [~] Paystack-delivered webhooks (real delivery, event order, retries): every event so far was signed by hand. One live delivery returned 200 (2027-01-01); order and retries still unseen.
 
-### Cloud Tasks
+### Background jobs
 
-Tested once the queue and service account in [launch.md](launch.md) are set up.
+They run inside the web service (decision 0008 in `towncrier-backend/docs/decisions/`).
 
-- [ ] Fail a charge on a subscription and check the task appears in the queue with a time 4 days ahead (shorten the grace period for the test), then run it from the console and see the subscription become cancelled.
-- [ ] `POST /api/tasks/expire-subscription-grace/` and `POST /api/tasks/run-story-generation/` with any other token return 401.
-- [ ] Start a story in the Studio and check Cloud Tasks runs it to the end (up to about 3 minutes).
-- [ ] The story job sweeper (every 5 minutes) refunds a job stuck for 10 minutes and runs one Cloud Tasks missed.
+- [ ] Fail a charge on a subscription (shorten the grace period for the test) and check it ends up cancelled after the next sweep.
+- [ ] Start a story in the Studio and check it runs to the end (up to about 3 minutes).
+- [ ] A story job stuck by a restart is picked up by the sweeper and refunded or finished.
+
+### Email
 
 - [ ] An admin reply threads under the reader's email in Gmail.
 
