@@ -46,12 +46,19 @@ Plan: backend on a free Render web service in Frankfurt (decision 0008 in `townc
 
 ## Frontend (Vercel)
 
-- [ ] `VITE_API_BASE_URL` = the public backend origin
-- [ ] `VITE_NEON_AUTH_URL` for the production branch
-- [ ] `VITE_PAYSTACK_PUBLIC_KEY` (live)
-- [ ] `VITE_SENTRY_DSN` (project `towncrier-frontend`)
-- [ ] Remove the old `VITE_RESEND_*` variables.
-- [ ] Source maps for Sentry: add `SENTRY_AUTH_TOKEN` in Vercel (secret, never committed). The build uploads maps and sets the release from the commit when the token is there (done 2026-12-31); check one production stack trace is readable.
+The backend is live at `https://api.thetowncrier.fyi` (2027-01-01). Always use that domain, never the host's own address, so the backend can move hosts with one DNS change. Do these in order; the live site still serves the old build, and the new one must not be published before step 3.
+
+1. [ ] Find out why the domain still serves the 21 December build although `main` deploys (production branch, domain assignment, or a manual promotion needed).
+2. [ ] Set the Production variables:
+   - [ ] `VITE_API_BASE_URL=https://api.thetowncrier.fyi` (no trailing slash)
+   - [ ] `VITE_NEON_AUTH_URL` for the Neon production branch (same value as the backend's `NEON_AUTH_URL`)
+   - [ ] `VITE_PAYSTACK_PUBLIC_KEY` (live)
+   - [ ] `VITE_SENTRY_DSN` (project `towncrier-frontend`)
+   - [ ] `SENTRY_AUTH_TOKEN` (secret, never committed)
+3. [ ] Remove the old `VITE_RESEND_*` variables.
+4. [ ] Merge the sitemap PR (`launch-sitemap`, PR 15): it sends the sitemap and social previews to the API domain.
+5. [ ] Redeploy, since variables only apply to new builds, and publish that build to the domain.
+6. [ ] Check: sign in, stories load, an admin image upload, a video plays and seeks, `/sitemap.xml`, and one readable production stack trace in Sentry.
 - [x] Keep `console.error` in production builds, and send it to Sentry with emails scrubbed (audit M18, 2026-12-31).
 
 ## Email (Brevo)
