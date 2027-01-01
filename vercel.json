@@ -57,7 +57,7 @@
     },
     {
       "source": "/sitemap.xml",
-      "destination": "/api/sitemap"
+      "destination": "https://api.thetowncrier.fyi/api/sitemap/"
     },
     {
       "source": "/story/:slug",
@@ -68,7 +68,7 @@
           "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|facebot|Twitterbot|twitterbot|LinkedInBot|linkedinbot|Slackbot|slackbot|TelegramBot|telegrambot|Discordbot|discordbot|Pinterest|pinterest|Instagram|instagram|Google-InspectionTool).*"
         }
       ],
-      "destination": "/api/og?slug=:slug"
+      "destination": "https://api.thetowncrier.fyi/api/stories/social-preview/?slug=:slug"
     },
     {
       "source": "/",
@@ -79,7 +79,7 @@
           "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|facebot|Twitterbot|twitterbot|LinkedInBot|linkedinbot|Slackbot|slackbot|TelegramBot|telegrambot|Discordbot|discordbot|Pinterest|pinterest|Instagram|instagram|Google-InspectionTool).*"
         }
       ],
-      "destination": "/api/og"
+      "destination": "https://api.thetowncrier.fyi/api/stories/social-preview/"
     },
     {
       "source": "/((?!api/|og-preview\\.jpg|sitemap\\.xml|robots\\.txt|favicon\\.ico|favicon\\.png|images/|Videos/|uploads/|assets/).*)",

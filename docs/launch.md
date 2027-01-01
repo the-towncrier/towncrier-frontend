@@ -86,7 +86,7 @@ Everything else about Paystack is tested on production after launch, with real m
 ## Site
 
 - [ ] Media on a CDN with cache headers (audit H21) and lazy-loaded routes (audit H20). Done in code 2026-12-31: videos and story photos are in the public `media` bucket on Neon's production branch, and `vercel.json` rewrites `/Videos` and `/images` to it. After deploy, check a video plays and seeks, and look for `x-vercel-cache: HIT`; files over 10 MB may not be cached by Vercel. To replace a file, upload it under a new name.
-- [ ] Remove the committed `public/sitemap.xml` so the dynamic sitemap is served (audit M16).
+- [ ] Map `api.thetowncrier.fyi` to Cloud Run and add it to `DJANGO_ALLOWED_HOSTS`; `vercel.json` sends `/sitemap.xml` and crawler link previews there. Merge that change only once the host answers, then check both (audit M16).
 - [ ] Real domains everywhere. `src` has no `towncrier.ng` left (2026-12-14); check Brevo, Paystack and the Google and Neon Auth consoles for old addresses (audit M7).
 
 ## After launch
