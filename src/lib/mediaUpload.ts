@@ -10,7 +10,10 @@ export const MEDIA_KINDS = {
 };
 export type MediaKind = keyof typeof MEDIA_KINDS;
 
-/** WebP no wider than MAX_IMAGE_WIDTH, or the file itself when that would not be smaller. */
+/**
+ * No wider than MAX_IMAGE_WIDTH, or the file itself when that would not be smaller. JPEGs stay JPEG and the
+ * rest become WebP: some email apps cannot show WebP, and hero photos go into newsletters.
+ */
 async function shrinkImage(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, MAX_IMAGE_WIDTH / bitmap.width);
@@ -19,9 +22,10 @@ async function shrinkImage(file: File): Promise<Blob> {
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
-  const webp = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.8));
+  const type = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/webp';
+  const smaller = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.8));
   // Browsers that cannot write WebP hand back a PNG instead.
-  return webp && webp.type === 'image/webp' && webp.size < file.size ? webp : file;
+  return smaller && smaller.type === type && smaller.size < file.size ? smaller : file;
 }
 
 /** Uploads story media straight to storage and returns the site path to save. Errors are written for the admin. */
