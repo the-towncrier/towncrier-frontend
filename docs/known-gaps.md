@@ -10,6 +10,11 @@ Things that are wrong or missing right now and are not part of an audit phase. E
 
 - **A community story with no `theme` crashes its page** ("Something went wrong"). Stories the server writes always have one; only an old or hand-saved story could lack it, and the live data was not checked. Found 2026-12-31. Fix: default colours when `theme` is missing.
 
+## Admin dashboard
+
+- **A cancelled monthly gift still shows as just "Monthly".** After the reader cancels with the email link, the subscription is `non_renewing` but Donations & Gifts gives no sign of it. Found 2027-01-01 on the live site. Fix: show the subscription status on the row.
+- **Opening `/admin?tab=subscribers` directly shows a blank panel** until the Subscribers tab is clicked. Seen twice on the live site, 2027-01-01; cause not looked into.
+
 ## AI Studio (found at the end of Phase 4)
 
 **Not checked by hand**

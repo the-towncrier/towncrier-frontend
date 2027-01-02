@@ -38,6 +38,10 @@ They run inside the web service (decision 0008 in `towncrier-backend/docs/decisi
 - [ ] Store attachments on inbound replies ([future-works.md](future-works.md)).
 - [ ] Branded sign-in emails ([audit](audit-2026-11.md), "Separate pass"). Needs retries and monitoring.
 
+### Admin dashboard
+
+- [ ] Cancelled monthly gifts are marked, and the Subscribers tab loads from its link ([known-gaps.md](known-gaps.md)).
+
 ### Data and architecture
 
 - [ ] Stories only in the database (M2): the 19 built-in stories, the `localStorage` overlays and story cache (rest of H2), and "Move to Draft" for built-in stories.
